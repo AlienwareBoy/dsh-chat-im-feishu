@@ -8,7 +8,7 @@ const cordis = await readFile('cordis.patch.yml', 'utf8');
 assert.match(cordis, /id: alien-dsh-im-feishu/);
 assert.match(cordis, /name: '@alien\/dsh-im-feishu'/);
 for (const name of Object.keys(manifest.dependencies)) {
-  assert.ok(['qrcode', 'undici'].includes(name), `Unexpected runtime dependency: ${name}`);
+  assert.ok(['@cursor/sdk', 'qrcode', 'undici'].includes(name), `Unexpected runtime dependency: ${name}`);
 }
 for (const side of ['host', 'client']) {
   const meta = JSON.parse(await readFile(`.build/${side}-metafile.json`, 'utf8'));

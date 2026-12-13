@@ -20,13 +20,16 @@ export function resultRequester(event) {
   };
 }
 
-/** Total turn wall time as H:MM:SS for the Alien Buddy header tag. */
+/**
+ * Compact wall-clock for the Alien Buddy header tag: highest unit only.
+ * e.g. 11s / 3m / 2h. Feishu text_tag_list is a title suffix (not absolute
+ * right-align); keep the string short so the purple bar stays clean.
+ */
 export function formatTaskDuration(ms) {
   const totalSeconds = Math.max(0, Math.floor(Number(ms) / 1000) || 0);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 3600) return `${Math.floor(totalSeconds / 60)}m`;
+  return `${Math.floor(totalSeconds / 3600)}h`;
 }
 
 export function resultSummary(answer) {
@@ -140,7 +143,7 @@ export function alienBuddyCard(record, { content, streaming = false, iconKey = n
       ...(safeIconKey ? {
         icon: { tag: 'custom_icon', img_key: safeIconKey },
       } : {}),
-      // 图3: total task time as a header suffix tag (right of the purple title).
+      // Header suffix tag (Feishu places it after the title; short Ns/Nm/Nh).
       ...(durationText ? {
         text_tag_list: [{
           tag: 'text_tag',

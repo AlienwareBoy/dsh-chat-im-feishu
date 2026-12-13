@@ -1,6 +1,6 @@
 import { t } from './i18n.mjs';
 
-const TEXT_CHANNELS = Object.freeze(['telegram', 'slack', 'discord', 'whatsapp', 'matrix']);
+const TEXT_CHANNELS = Object.freeze(['feishu']);
 
 function defineCatalogCommand(name, description, help, { aliases = [], ...options } = {}) {
   return Object.freeze({
@@ -53,8 +53,7 @@ export const SHARED_COMMAND_CATALOG = Object.freeze([
     '/conv 工作区绝对路径或序号  设置当前对话专属工作区',
     '/conv clear  清除专属工作区，回到 bot 默认工作区',
   ], {
-    // Aliases stay typeable and stay in /help, but the native Telegram menu
-    // lists each command once; B16 in the command UX audit.
+    // Aliases stay typeable and stay in /help; native menus list each primary once.
     aliases: [
       { name: 'conversation', menuVisible: false },
       { name: 'thread', menuVisible: false },
@@ -63,8 +62,7 @@ export const SHARED_COMMAND_CATALOG = Object.freeze([
   defineCatalogCommand('workspacelist', '列出工作区绝对路径', [
     '/workspacelist、/wsl、/workspaces  工作区列表别名（等同 /ws）',
   ], {
-    // Aliases stay typeable and stay in /help, but the native Telegram menu
-    // lists each command once; B16 in the command UX audit.
+    // Aliases stay typeable and stay in /help; native menus list each primary once.
     aliases: [
       { name: 'workspaces', menuVisible: false },
       { name: 'wsl', menuVisible: false },

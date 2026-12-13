@@ -9,7 +9,7 @@
 **Connect local DeepSeek Harness / Cursor to Feishu DMs and groups**  
 One settings page for many Feishu bots; light process cards in topics; Alien Buddy result cards when work finishes.
 
-[简体中文](README.md) · Package `@alien/dsh-im-feishu` · Version `1.0.0`
+[简体中文](README.md) · Package `@alien/dsh-im-feishu` · Version `1.0.3`
 
 </div>
 
@@ -105,11 +105,17 @@ Same Feishu app can back both the IM bot and CLI calls; **never commit App Secre
 ## Quick start
 
 ```bash
-dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.0.0.tgz
+dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.0.3.tgz
 ```
 
 Then: connect bot → **Complete permissions** → set Harness repo / engine → `@` in Feishu.  
 Runtime data: `DSH_HOME/integrations/dsh-feishu/` (not in git).
+
+---
+
+## Contribute with us
+
+We are looking for a **UI designer** for icons and interface polish. Interested in co-creating? Email `13922289159@163.com`.
 
 ---
 

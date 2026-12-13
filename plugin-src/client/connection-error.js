@@ -25,10 +25,10 @@ const STREAM_REASON_LABELS = {
 
 export function provisioningErrorTitle(error) {
   const stage = error?.details?.stage;
-  if (stage === 'qr.begin' || stage === 'qr.encode') return '无法生成微信二维码';
-  if (stage === 'qr.poll') return '查询微信扫码状态失败';
-  if (stage === 'management.request') return '无法完成微信管理请求';
-  return '微信没有绑定完成';
+  if (stage === 'qr.begin' || stage === 'qr.encode') return '无法生成二维码';
+  if (stage === 'qr.poll') return '查询扫码状态失败';
+  if (stage === 'management.request') return '无法完成管理请求';
+  return '没有绑定完成';
 }
 
 export function formatConnectionDiagnostic(value) {
@@ -68,7 +68,7 @@ export function ConnectionError({ error: value, warning = false, showMessage = t
     ['校验原因', details.issue ? localizeText(CONFIG_ISSUE_LABELS[details.issue]) : undefined],
     ['参考号', details.referenceId], ['发生时间', details.occurredAt], ['插件版本', details.pluginVersion],
   ].filter(([, text]) => text !== undefined && text !== '');
-  return h('div', { className: 'dim-connectionDiagnostic', 'data-connection-diagnostic': true, 'data-weixin-diagnostic': details.channel === 'weixin' || /^WX-CONN/.test(details.referenceId ?? '') || undefined, role: isWarning ? 'status' : undefined, 'data-warning': isWarning || undefined },
+  return h('div', { className: 'dim-connectionDiagnostic', 'data-connection-diagnostic': true, role: isWarning ? 'status' : undefined, 'data-warning': isWarning || undefined },
     showMessage ? h('p', null, error.message) : null,
     details.hint ? h('p', null, details.hint) : null,
     h('details', { style: { marginTop: 8 } },

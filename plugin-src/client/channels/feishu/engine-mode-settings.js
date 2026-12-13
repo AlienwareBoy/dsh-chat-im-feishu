@@ -241,7 +241,7 @@ export function EngineModeEditor({
       },
       h('option', { value: '' }, '跟随默认模型'),
       !deepseekKnown && currentModel
-        ? h('option', { value: deepseekValue }, `${deepseekValue}（当前）`)
+        ? h('option', { value: deepseekValue }, `${deepseekValue}` + '（当前）')
         : null,
       ...deepseekOptions.map((entry) => h('option', {
         key: entry.id,

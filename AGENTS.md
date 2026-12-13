@@ -73,8 +73,8 @@ Docker / 容器部署「重启容器即生效」**不能**套用到桌面 Electr
 
 > **每次需求更新：改本节日期与条目，并同步 `.cursor/rules/`。**
 
-- **版本（本机 desktop 目标）**：`1.0.0`（以 `package.json` / 已装 `node_modules` 为准）。
-- **分支意图**：`main` — 飞书 Alien Buddy 插件；更多设置页签已瘦身（删投递设置 / 绑定 DS Bot / 投递内容与过程卡展开开关）。
+- **版本（本机 desktop 目标）**：`1.0.3`（以 `package.json` / 已装 `node_modules` 为准）。
+- **分支意图**：`chore/repo-cleanup` — 飞书 Alien Buddy 插件；仓库瘦身 + 多渠道噪音清理 + 图标换形。
 - **已完成**
  - 飞书-only 包与 Alien Buddy 结果卡
  - 过程卡硬编码 streaming；去掉上下文增强配置面
@@ -89,9 +89,16 @@ Docker / 容器部署「重启容器即生效」**不能**套用到桌面 Electr
  - 更多设置删「投递设置」「绑定 DS Bot」「语音交互」；通用只留排队/插话
  - 忙碌跟进：有过程卡时把「用户补充了信息…」写入当前思考面板，不再单独发「已排队 / 已提交补充」Alien Buddy 提示；**立刻并进当前任务请选「插话」**（排队仍等当前任务结束后再处理）
  - Cursor 密钥凭据名改为合法 `DSH_FEISHU_CURSOR_API_KEY`（修复非法 `/` 导致的 Desktop 启动崩溃）
+  - Alien Buddy 图标方案 A：透明底 + 深描边（浅 rim），去掉纯黑方底；结果卡耗时标签改为 `Ns`/`Nm`/`Nh`
+  - **吉祥物换形（1.0.3 定稿）**：蓝白英短猫三件套替换 alien 图标（同文件名 `alien-buddy-*.png`）——**full-bleed 白底方形开放场景**（无椭圆/圆形/徽章内框、无透明边）：猫趴在一根**完整栏杆**上（上/下横杆 + 竖杆 + 圆头端帽，全部在画面内、不裁切），惊喜表情（黄虹膜 + 黑眼珠），左上黄色「...」思考泡泡；master 1024 / app 240 / card 96。1.0.2 的「透明底椭圆徽章」方案已废弃：Desktop 插件图标位会套圆形蒙版，透明边渲染成「圆里小图」
+ - 仓库清理：删本地 tgz、`wrangler`/random-badge、旧 logo 与多渠道 docs 残留
+ - **多渠道噪音清理（源码侧）**：`CHANGELOG` / `PROACTIVE_DELIVERY*` 改为飞书-only；`retained` + client i18n 抽掉微信/钉钉等键；`delivery-adapter` / `delivery-suggestions` / access-policy / logo CSS / RPC 特判只留飞书。**不手改 `lib/`**——下次 `npm run build` 自然干净。
+ - `package.json` 瘦身：`files` 不再打进设计稿/拆分方案；去掉重复 `build:*`/`test:*`、`react-test-renderer`、`ai-office` keyword、`directories`；删掉宿主已不读的旧 `dsh.compatibility`（`dshReleases` / `profiles`）
+ - README 招募 UI 设计师共创（联系邮箱）
 - **进行中 / 待办**
  - Cursor 引擎流式过程卡 / 工具审批与 DeepSeek 对齐（现已能新建会话并回最终答案）
  - `/repair` 文案与「一键开浏览器」对齐（避免仍导向扫码为主）
+ - 多渠道噪音第二轮：`src/channels/shared` 注释与少量文案（`test/` 已删；仓内 `docs/` 仍留设计/方案；tgz 只带群历史中英文）
 - **已知注意**
  - Cursor 密钥：设置页 input 确认后落本机凭据库（不因 Cursor.me 对 `grok_` 密钥报 Invalid Service Token 而拦保存）；也可预先有 `CURSOR_API_KEY` / `~/.cursor/sdk/auth.json`。过期才再出 input。控制台：Cursor Dashboard → API Keys / Integrations
  - 昊昊执行官一类重度授权应用：tenant 往往已很全；相对最低清单常见缺口多为 `im:message.group_msg.include_bot:read`、tenant 侧 `im:message:recall`
@@ -99,6 +106,10 @@ Docker / 容器部署「重启容器即生效」**不能**套用到桌面 Electr
  - 改卡片前先读 `step-card-debug.ndjson`，禁止盲删字段
  - 「排队」≠ 并进当前思考；要「再加上江铜 / 让我再看看」进同一条过程卡，选「插话」
  - Cursor 引擎：不经过 Harness 会话 → Desktop 左侧会话区与 DSH 看不到过程属预期；看飞书过程卡/最终答案
+ - 飞书 `header.text_tag_list` 是标题后缀，**不能**绝对右对齐到紫头最右侧；耗时只做短文案
+ - 换猫标 PNG 后须**完全退出再开 Harness**（启动时重新上传 `alien-buddy-card.png`）
+ - 插件图标（`alien-buddy-app.png`）必须 **full-bleed 不纯白边**：Desktop 插件页图标位是圆形/圆角矩形蒙版，透明边或徽章式内框会渲染成「圆里小图」
+ - 清多渠道噪音时：**只改 `src/` / `plugin-src/` / docs**；`lib/index.js`、`lib/client.js` 是打包产物，勿手工抠微信字符串
 
 ---
 
@@ -108,9 +119,8 @@ Docker / 容器部署「重启容器即生效」**不能**套用到桌面 Electr
 # 构建飞书 Host + Client
 npm run build
 
-# 单测（示例）
-node --test test/channels/feishu/permission-guide.test.mjs
-node --test test/engine-mode.test.mjs
+# 打包校验（无 unit test 目录；check = build + verify-custom-package）
+npm run check
 
 # 打包到 vendor 并安装到 desktop（示意）
 npm pack --pack-destination ~/.dsh/vendor

@@ -1,6 +1,6 @@
-# DeepSeek Harness IM
+# DeepSeek Harness IM（飞书）
 
-本上下文描述 dsh-im 如何把不同即时通信平台中的用户意图和 DeepSeek Harness 的工作过程连接起来。项目的核心价值不是渠道数量，而是让用户在所在渠道中自然、可靠地完成 Harness 任务。
+本上下文描述 `@alien/dsh-im-feishu` 如何把**飞书**中的用户意图和 DeepSeek Harness 的工作过程连接起来。本包只保留飞书渠道；其它 IM 渠道不在构建范围。
 
 ## Language
 
