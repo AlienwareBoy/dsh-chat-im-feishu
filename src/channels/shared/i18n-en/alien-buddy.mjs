@@ -1,0 +1,15 @@
+export default {
+  '未能确认本次 @ 交接，请检查对象和群权限。': 'This mention handoff could not be confirmed. Check the recipient and chat permissions.',
+  '完整内容见详情。': 'See Details for the full content.',
+  '问题': 'Question',
+  '回答': 'Answer',
+  '详情': 'Details',
+  '沉淀': 'Save',
+  '已沉淀': 'Saved',
+  '详情 {page}/{total}；再次点击继续，末页后收起。': 'Details {page}/{total}; click again to continue, then collapse after the last page.',
+  '沉淀失败，可再次点击重试。': 'Save failed. Click again to retry.',
+  '未配置知识库入口，尚未沉淀。': 'No knowledge destination is configured. Nothing has been saved.',
+  '知识库未确认写入成功，尚未沉淀。': 'The knowledge destination has not confirmed the write. Nothing has been saved.',
+  '结果卡暂时无法更新，请稍后重试。': 'The result card could not be updated. Please try again later.',
+  '这条结果已过期或无法读取。': 'This result has expired or could not be read.',
+};

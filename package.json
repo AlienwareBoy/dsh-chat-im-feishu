@@ -1,0 +1,121 @@
+{
+  "name": "@alien/dsh-im-feishu",
+  "version": "1.0.0",
+  "icon": "./assets/alien-buddy-app.png",
+  "description": "飞书专用 DSH 插件，包含 Alien Buddy 结果卡。 Feishu-only DSH plugin with Alien Buddy cards.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "ai-agent",
+    "im",
+    "instant-messaging",
+    "chatbot",
+    "feishu",
+    "lark",
+    "alien-buddy",
+    "ai-office"
+  ],
+  "author": "Alien Buddy",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlienwareBoy/dsh-chat-im-feishu.git"
+  },
+  "homepage": "https://github.com/AlienwareBoy/dsh-chat-im-feishu#readme",
+  "bugs": {
+    "url": "https://github.com/AlienwareBoy/dsh-chat-im-feishu/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "assets/alien-buddy-app.png",
+    "assets/alien-buddy-card.png",
+    "assets/step-icons/workspace.png",
+    "assets/step-icons/credentials.png",
+    "assets/step-icons/agent.png",
+    "cordis.patch.yml",
+    "lib",
+    "locale/*.json",
+    "PROACTIVE_DELIVERY.md",
+    "PROACTIVE_DELIVERY.en.md",
+    "docs/client-integration.md",
+    "docs/preset-workspaces.md",
+    "docs/alien-buddy-card-design.md",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ],
+      "platform": "web"
+    },
+    "compatibility": {
+      "dsh": "0.2.2-rc.5",
+      "dshReleases": {
+        "0.2.0-rc.2": "compatible",
+        "0.2.1-rc.2": "compatible",
+        "0.2.2-rc.5": "compatible",
+        "0.2.3-alpha.3": "compatible"
+      },
+      "profiles": [
+        "web"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node plugin-src/client/build.mjs --channels=feishu && node plugin-src/host/build.mjs --channels=feishu",
+    "build:lite": "node plugin-src/client/build.mjs --channels=feishu && node plugin-src/host/build.mjs --channels=feishu",
+    "test": "node scripts/test-custom.mjs",
+    "test:all": "node --test test/*.test.mjs test/channels/*/*.test.mjs",
+    "check": "npm run build && npm run test:custom && node scripts/verify-custom-package.mjs",
+    "test:custom": "node scripts/test-custom.mjs",
+    "build:full": "npm run build",
+    "prepublishOnly": "npm run check"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "@cursor/sdk": "^1.6.0",
+    "qrcode": "1.5.4",
+    "undici": "7.30.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.0.1",
+    "@larksuiteoapi/node-sdk": "1.73.0",
+    "esbuild": "0.25.9",
+    "https-proxy-agent": "5.0.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-test-renderer": "18.3.1",
+    "semver": "7.8.5"
+  },
+  "directories": {
+    "doc": "docs",
+    "lib": "lib",
+    "test": "test"
+  },
+  "optionalDependencies": {
+    "sharp": "0.35.5"
+  }
+}
