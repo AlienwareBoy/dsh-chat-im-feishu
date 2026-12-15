@@ -45,6 +45,22 @@ export default {
     'Usage: /archived on (include archived sessions) or /archived off (hide archived sessions)',
   '已开启：会话列表包含归档会话。': 'On: the session list includes archived sessions.',
   '已关闭：会话列表隐藏归档会话。': 'Off: the session list hides archived sessions.',
+  '已开启：超过 3 分钟的任务完成后会加急提醒你。':
+    'On: when a task that ran longer than 3 minutes finishes, you get an in-app buzz.',
+  '已关闭：任务完成后不再加急提醒。': 'Off: finished tasks no longer buzz you.',
+  '长任务加急已开启：超过 3 分钟的任务完成后会加急提醒你。发送 /urgent off 可关闭。':
+    'Long-task buzz is on: when a task that ran longer than 3 minutes finishes, you get an in-app buzz. Send /urgent off to turn it off.',
+  '长任务加急已关闭。发送 /urgent on 可开启。':
+    'Long-task buzz is off. Send /urgent on to turn it on.',
+  '长任务加急：开启（超过 3 分钟的任务完成后加急提醒）':
+    'Long-task buzz: on (tasks longer than 3 minutes buzz you when they finish)',
+  '长任务加急：关闭': 'Long-task buzz: off',
+  '正在创建 Cursor 会话（{model}）…': 'Creating a Cursor session ({model})…',
+  '已新建 Cursor 会话。': 'A new Cursor session has been created.',
+  '已开启全新 Cursor 会话（{model}）。直接发消息即可。':
+    'A new Cursor session ({model}) has started. Just send a message.',
+  '确认': 'Confirm',
+  '关闭': 'Close',
 
   // feishu/bridge.mjs — repair flow
   '为避免授权链接暴露，请私聊机器人发送 /repair。':

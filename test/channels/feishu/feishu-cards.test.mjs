@@ -716,3 +716,12 @@ test('table and encoded-byte budgets both constrain cards', () => {
     assert.ok(chunk.length <= 5);
   }
 });
+
+test('pipe-free text has no tables and stays one chunk', () => {
+  const text = '```bash\nls -la | head\n```\n\n段落一\n\n段落二';
+  assert.equal(countMarkdownTables('段落一\n\n段落二'), 0);
+  // A pipe inside a fenced block is code, not a table row.
+  assert.equal(countMarkdownTables(text), 0);
+  const block = { kind: 'message', text };
+  assert.deepEqual(splitStepStreamCardBlocks([block]), [[block]]);
+});

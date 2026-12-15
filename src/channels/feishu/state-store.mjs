@@ -12,6 +12,8 @@ const EMPTY_STATE = Object.freeze({
   includeArchivedSessions: false,
   topics: {},
   mirrors: {},
+  /** Buzz the requester in-app when a task longer than three minutes finishes. */
+  longTaskUrgent: true,
 });
 
 /** One conversation key may watch at most this many sessions. */
@@ -28,7 +30,13 @@ function validWatchEntry(value) {
 export class StateStore {
   #path;
   #state = structuredClone(EMPTY_STATE);
-  #writeQueue = Promise.resolve();
+  /** `seenMessageIds` mirrored as a Set so hasSeen() is O(1) instead of a 1000-element scan. */
+  #seen = new Set();
+  /** Bumped by every persist() request; the disk file is "caught up" once the newest pass covers it. */
+  #revision = 0;
+  #writer = null;
+  #waiters = [];
+  #dirReady = null;
   #deferred = deferredStateAccess(() => this.#state, () => this.#persist());
 
   constructor(path) {
@@ -62,7 +70,9 @@ export class StateStore {
         ...(Object.keys(normalizePendingTitles(parsed.pendingTitles)).length
           ? { pendingTitles: normalizePendingTitles(parsed.pendingTitles) }
           : {}),
+        longTaskUrgent: parsed.longTaskUrgent !== false,
       };
+      this.#seen = new Set(this.#state.seenMessageIds);
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error;
       await this.#persist();
@@ -110,14 +120,16 @@ export class StateStore {
   }
 
   hasSeen(messageId) {
-    return this.#state.seenMessageIds.includes(messageId);
+    return this.#seen.has(messageId);
   }
 
   async markSeen(messageId) {
     if (this.hasSeen(messageId)) return;
-    this.#state.seenMessageIds.push(messageId);
-    if (this.#state.seenMessageIds.length > 1000) {
-      this.#state.seenMessageIds.splice(0, this.#state.seenMessageIds.length - 1000);
+    const ids = this.#state.seenMessageIds;
+    ids.push(messageId);
+    this.#seen.add(messageId);
+    if (ids.length > 1000) {
+      for (const evicted of ids.splice(0, ids.length - 1000)) this.#seen.delete(evicted);
     }
     await this.#persist();
   }
@@ -214,15 +226,82 @@ export class StateStore {
     await this.#persist();
   }
 
-  async #persist() {
-    const snapshot = JSON.stringify(this.#state, null, 2) + '\n';
-    const operation = this.#writeQueue.then(async () => {
-      await mkdir(dirname(this.#path), { recursive: true, mode: 0o700 });
-      const temporary = `${this.#path}.tmp`;
-      await writeFile(temporary, snapshot, { encoding: 'utf8', mode: 0o600 });
-      await rename(temporary, this.#path);
+  // ── Long-task urgent (per bot, persisted) ──────────────────────────────
+
+  longTaskUrgentEnabled() {
+    return this.#state.longTaskUrgent !== false;
+  }
+
+  async setLongTaskUrgent(enabled) {
+    this.#state.longTaskUrgent = enabled === true;
+    await this.#persist();
+  }
+
+  /**
+   * A mutation is on disk once the promise returned here resolves. Writes are
+   * coalesced rather than queued one per mutation: while one write is in
+   * flight, every mutation that arrives shares a single trailing write.
+   */
+  #persist() {
+    const target = ++this.#revision;
+    if (!this.#writer) this.#writer = this.#runWriteLoop();
+    return new Promise((resolve, reject) => {
+      this.#waiters.push({ target, resolve, reject });
     });
-    this.#writeQueue = operation.then(() => undefined, () => undefined);
-    await operation;
+  }
+
+  #runWriteLoop() {
+    const pass = () => {
+      const target = this.#revision;
+      const snapshot = JSON.stringify(this.#state, null, 2) + '\n';
+      return this.#writeToDisk(snapshot).then(
+        () => {
+          this.#settleWaiters(null, target);
+          if (target === this.#revision) {
+            this.#writer = null;
+            return;
+          }
+          return pass();
+        },
+        (error) => {
+          // Only the revisions this pass captured share its failure; newer ones get their own write.
+          this.#settleWaiters(error, target);
+          if (target === this.#revision) {
+            this.#writer = null;
+            return;
+          }
+          return pass();
+        },
+      );
+    };
+    return pass();
+  }
+
+  #settleWaiters(error, coveredRevision) {
+    const waiting = [];
+    for (const waiter of this.#waiters) {
+      if (waiter.target > coveredRevision) {
+        waiting.push(waiter);
+      } else if (error) {
+        waiter.reject(error);
+      } else {
+        waiter.resolve();
+      }
+    }
+    this.#waiters = waiting;
+  }
+
+  async #writeToDisk(snapshot) {
+    if (!this.#dirReady) {
+      this.#dirReady = mkdir(dirname(this.#path), { recursive: true, mode: 0o700 })
+        .catch((error) => {
+          this.#dirReady = null;
+          throw error;
+        });
+    }
+    await this.#dirReady;
+    const temporary = `${this.#path}.tmp`;
+    await writeFile(temporary, snapshot, { encoding: 'utf8', mode: 0o600 });
+    await rename(temporary, this.#path);
   }
 }

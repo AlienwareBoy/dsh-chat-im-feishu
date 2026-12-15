@@ -1256,6 +1256,8 @@ function hasClosingBacktickRun(text, start, length) {
 }
 
 function gfmTableCells(line) {
+  // A row without a pipe can never split into cells; skip the character walk.
+  if (!line.includes('|')) return null;
   const normalized = line.endsWith('\r') ? line.slice(0, -1) : line;
   if (normalized.startsWith('    ') || normalized.startsWith('\t')) return null;
   const text = normalized.trim();
@@ -1304,7 +1306,8 @@ function gfmTableCells(line) {
 
 /** Locate table headers once for both counting and splitting. */
 function markdownTableStarts(text) {
-  if (typeof text !== 'string' || !text) return [];
+  // Every table row needs a pipe, so pipe-free text has no table at all.
+  if (typeof text !== 'string' || !text || !text.includes('|')) return [];
   const lines = text.split('\n');
   const offsets = [];
   let offset = 0;

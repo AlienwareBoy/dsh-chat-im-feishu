@@ -2258,6 +2258,100 @@ test('Feishu never sends an approval card and legacy approve clicks are silent n
   assert.equal(sent.at(-1).content.includes('已自动放行'), true);
 });
 
+for (const read of [false, true]) {
+  test(`a question ${read ? 'already read' : 'still unread'} after three minutes ${read ? 'is not buzzed' : 'is buzzed in-app once'}`, async (t) => {
+    const fixture = stateFixture([['p2p:ou_user', 'session-question-urgent']]);
+    const sent = [];
+    const submitted = deferred();
+    const reads = [];
+    const urgents = [];
+    const client = cardClient(async (outgoing) => sent.push(outgoing));
+    const reminders = [];
+    const realSetTimeout = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) => {
+      if (delay === 3 * 60_000) {
+        reminders.push(callback);
+        return { unref() {} };
+      }
+      return realSetTimeout(callback, delay, ...args);
+    });
+    client.im.v1.message.readUsers = async (request) => {
+      reads.push(request);
+      return { code: 0, data: { items: read ? [{ user_id_type: 'open_id', user_id: 'ou_user' }] : [] } };
+    };
+    client.im.v1.message.urgentApp = async (request) => {
+      urgents.push(request);
+      return { code: 0 };
+    };
+    const bridge = new FeishuHarnessBridge({
+      client,
+      harness: {
+        sessionExists: async () => true,
+        createSession: async () => assert.fail('the existing session should be reused'),
+        ask: async (sessionId, _text, options) => {
+          await options.onInteraction({
+            kind: 'question',
+            interactionId: 'question-urgent-id',
+            rpcId: 'rpc-question-urgent-id',
+            sessionId,
+            payload: {
+              type: 'question/requested',
+              sessionId,
+              questions: [{
+                id: 'env',
+                header: '测试环境',
+                question: '请选择测试环境',
+                options: [{ label: '测试环境' }, { label: '生产环境' }],
+              }],
+            },
+            respond: async (result) => {
+              submitted.resolve(result);
+              return { accepted: true };
+            },
+          });
+          await submitted.promise;
+          return '你选择了：测试环境';
+        },
+      },
+      state: fixture.state,
+      status: bridgeStatus(),
+      accessPolicy: directAccessPolicy({
+        users: [{ id: 'ou_user', canExecuteCommands: false }],
+      }),
+    });
+    const turn = bridge.accept(event('question-urgent-start', '请先调用 ask_user_question')).catch(() => {});
+    t.after(async () => {
+      submitted.resolve({});
+      await turn;
+    });
+    await eventually(
+      () => sent.some(({ msgType }) => msgType === 'interactive'),
+      'the question card was not sent',
+    );
+
+    // The three-minute reminder is captured instead of waited for; every other
+    // timer keeps running for real.
+    assert.equal(reminders.length, 1, 'exactly one reminder is scheduled per question');
+    reminders[0]();
+    for (let index = 0; index < 4; index += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    assert.equal(reads.length, 1, 'the read status is checked once');
+    if (read) {
+      assert.deepEqual(urgents, [], 'a question the requester already read is left alone');
+    } else {
+      assert.equal(urgents.length, 1);
+      assert.equal(urgents[0].path.message_id, reads[0].path.message_id, 'the question card itself is buzzed');
+      assert.deepEqual(urgents[0].data, { user_id_list: ['ou_user'] });
+      assert.deepEqual(urgents[0].params, { user_id_type: 'open_id' });
+    }
+
+    await bridge.onCardAction(cardActionEvent('om_card_1', 'answer:question-urgent-id:0:测试环境', 'ou_user'));
+    await turn;
+  });
+}
+
 test('a single-choice question is presented as a card with option buttons by default', async () => {
   const fixture = stateFixture([['p2p:ou_user', 'session-question-card']]);
   const sent = [];
@@ -10531,6 +10625,122 @@ test('step push streaming_card mode: patch failure downgrades without breaking t
 
   assert.ok(patches.length >= 1, 'at least one patch was attempted');
   assert.deepEqual(text, ['答案仍在'], 'the final answer still delivers after the card breaks');
+});
+
+test('step push streaming_card mode: an unchanged live card is not patched again', async (t) => {
+  const fixture = stateFixture();
+  const { client, interactiveCreates, patches, text } = stepCardClient();
+  const ready = deferred();
+  const finish = deferred();
+  let update;
+  const bridge = new FeishuHarnessBridge({
+    client,
+    channel: stepPushChannel(),
+    state: fixture.state,
+    status: bridgeStatus(),
+    allowedSenderOpenIds: new Set(['ou_user']),
+    stepPush: true,
+    stepPushMode: 'streaming_card',
+    stepPushClock: stepPushClockFixture().stepPushClock,
+    harness: stepPushHarness(async (_sessionId, _text, options) => {
+      update = options.onUpdate;
+      await update({ type: 'assistant-message', step: 0, text: '草稿内容' });
+      ready.resolve();
+      await finish.promise;
+      return '最终结果';
+    }),
+  });
+  t.after(() => finish.resolve());
+  const accepted = bridge.accept(event('om_card_unchanged', '重复草稿'));
+  await ready.promise;
+  await eventually(() => interactiveCreates.length === 1);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  // The same finalized step arriving twice renders the same card content.
+  const before = patches.length;
+  await update({ type: 'assistant-message', step: 0, text: '草稿内容' });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(patches.length, before, 'a re-render with identical content sends no PATCH');
+
+  await update({ type: 'assistant-message', step: 0, text: '草稿内容更新' });
+  await eventually(() => patches.length === before + 1, 'changed content is still patched');
+  finish.resolve();
+  await accepted;
+  await bridge.waitForIdle();
+  assert.deepEqual(text, [], 'the answer ships in the card');
+});
+
+test('step push streaming_card mode: a rate-limited patch is retried once instead of degrading', async () => {
+  const fixture = stateFixture();
+  const { client, interactiveCreates, patches, text } = stepCardClient();
+  let calls = 0;
+  const succeed = client.im.v1.message.patch;
+  client.im.v1.message.patch = async (request) => {
+    calls += 1;
+    return calls === 1 ? { code: 99991400, msg: 'rate limit' } : succeed(request);
+  };
+  const bridge = new FeishuHarnessBridge({
+    client,
+    channel: stepPushChannel({}),
+    harness: stepPushHarness(async (_sessionId, _text, options) => {
+      await options.onUpdate({ type: 'tool', name: 'bash', arguments: '{"command":"pwd"}' });
+      await options.onUpdate({ type: 'assistant-message', step: 0, text: '草稿' });
+      return '最终答案';
+    }),
+    state: fixture.state,
+    status: bridgeStatus(),
+    allowedSenderOpenIds: new Set(['ou_user']),
+    stepPush: true,
+    stepPushMode: 'streaming_card',
+    stepPushClock: stepPushClockFixture().stepPushClock,
+  });
+
+  await bridge.accept(event('om_card_rate_limit', '限流重试'));
+  await bridge.waitForIdle();
+
+  assert.equal(calls, 3, 'the draft patch, its retry, and the seal');
+  assert.equal(patches.length, 2, 'the retry and the seal both succeed');
+  assert.ok(patches.every((patch) => JSON.stringify(patch.content).includes('collapsible_panel')),
+    'the card keeps its rich layout instead of falling back to plain');
+  assert.equal(interactiveCreates.length, 1);
+  assert.deepEqual(text, []);
+});
+
+test('step push streaming_card mode: a rejected rich card degrades to plain without a retry', async () => {
+  const fixture = stateFixture();
+  const { client, patches, text } = stepCardClient();
+  let richAttempts = 0;
+  const succeed = client.im.v1.message.patch;
+  client.im.v1.message.patch = async (request) => {
+    const rich = JSON.stringify(request.data.content).includes('collapsible_panel');
+    if (rich) richAttempts += 1;
+    return rich ? { code: 230099, msg: 'parse json error' } : succeed(request);
+  };
+  const bridge = new FeishuHarnessBridge({
+    client,
+    channel: stepPushChannel({}),
+    harness: stepPushHarness(async (_sessionId, _text, options) => {
+      await options.onUpdate({ type: 'tool', name: 'bash', arguments: '{"command":"pwd"}' });
+      await options.onUpdate({ type: 'assistant-message', step: 0, text: '草稿' });
+      return '最终答案';
+    }),
+    state: fixture.state,
+    status: bridgeStatus(),
+    allowedSenderOpenIds: new Set(['ou_user']),
+    stepPush: true,
+    stepPushMode: 'streaming_card',
+    stepPushClock: stepPushClockFixture().stepPushClock,
+  });
+
+  await bridge.accept(event('om_card_rejected', '降级纯文本'));
+  await bridge.waitForIdle();
+
+  assert.equal(richAttempts, 2, 'one rich attempt per render (draft and seal); a parse error is not retried');
+  assert.equal(patches.length, 2);
+  assert.ok(patches.every((patch) => !JSON.stringify(patch.content).includes('collapsible_panel')));
+  assert.match(JSON.stringify(patches.at(-1).content), /任务已完成/);
+  assert.match(JSON.stringify(patches.at(-1).content), /草稿/);
+  assert.deepEqual(text, []);
 });
 
 test('step push streaming_card mode: the answer draft streams live and interim steps morph to notes', async () => {

@@ -270,6 +270,120 @@ for (const type of ['bot', 'user']) {
   });
 }
 
+test('a requester verified in a chat is not re-paged from Feishu on the next turn', async () => {
+  const checks = [];
+  const store = new FeishuResultStore();
+  const seen = new Set();
+  const requesterId = 'ou_peer';
+  let sent = 0;
+  const client = { im: { v1: {
+    chatMembers: { get: async () => {
+      checks.push('user-check');
+      return { code: 0, data: { items: [{ member_id: requesterId, name: 'Peer' }], has_more: false } };
+    } },
+    message: {
+      reply: async () => ({ code: 0, data: { message_id: `om_sent_${++sent}` } }),
+      patch: async () => ({ code: 0 }),
+    },
+  } } };
+  const bridge = new FeishuHarnessBridge({
+    client, channel: {}, harness: {
+      ensureRunning: async () => true,
+      workspaceSession: () => ({ sessionExists: async () => true, ask: async () => '结论已准备好。' }),
+    },
+    state: { sessionFor: () => 'session-existing', hasSeen: (id) => seen.has(id),
+      markSeen: async (id) => seen.add(id) },
+    status: { messagesReceived: 0, messagesReplied: 0, messagesRejected: 0 },
+    allowedSenderOpenIds: new Set([requesterId]), botOpenId: 'ou_self',
+    alienBuddy: { store, iconKey: 'img_cat' },
+    logger: { warn() {}, error() {} },
+  });
+  const incoming = (messageId) => ({
+    sender: { sender_type: 'user', sender_id: { open_id: requesterId } },
+    message: { message_id: messageId, message_type: 'text', chat_type: 'group',
+      chat_id: 'oc_chat', mentions: [{ id: { open_id: 'ou_self' } }],
+      content: JSON.stringify({ text: '准备本轮结论' }) },
+  });
+  await bridge.accept(incoming('om_question_1'));
+  await bridge.accept(incoming('om_question_2'));
+  assert.deepEqual(checks, ['user-check'], 'the second turn reuses the verified membership');
+});
+
+for (const outcome of ['buzzed', 'switched off', 'permission denied']) {
+  test(`a task longer than three minutes is ${outcome} in-app`, async () => {
+    const store = new FeishuResultStore();
+    const seen = new Set();
+    const requesterId = 'ou_peer';
+    const warnings = [];
+    const replies = [];
+    const urgents = [];
+    let now = 1_700_000_000_000;
+    let urgentEnabled = true;
+    const client = { im: { v1: {
+      chatMembers: { get: async () => ({ code: 0,
+        data: { items: [{ member_id: requesterId, name: 'Peer' }], has_more: false } }) },
+      message: {
+        reply: async (request) => {
+          replies.push(request.data);
+          return { code: 0, data: { message_id: `om_sent_${replies.length}` } };
+        },
+        patch: async () => ({ code: 0 }),
+        urgentApp: async (request) => {
+          urgents.push(request);
+          return { code: outcome === 'permission denied' ? 99991672 : 0 };
+        },
+      },
+    } } };
+    const bridge = new FeishuHarnessBridge({
+      client, channel: {}, harness: {
+        ensureRunning: async () => true,
+        workspaceSession: () => ({ sessionExists: async () => true,
+          ask: async () => { now += 4 * 60_000; return '结论已准备好。'; } }),
+      },
+      state: { sessionFor: () => 'session-existing', hasSeen: (id) => seen.has(id),
+        markSeen: async (id) => seen.add(id),
+        longTaskUrgentEnabled: () => urgentEnabled,
+        setLongTaskUrgent: async (value) => { urgentEnabled = value; } },
+      status: { messagesReceived: 0, messagesReplied: 0, messagesRejected: 0 },
+      allowedSenderOpenIds: new Set([requesterId]), botOpenId: 'ou_self',
+      alienBuddy: { store, iconKey: 'img_cat' },
+      stepPushClock: { now: () => now, delay: async () => {} },
+      logger: { warn: (message) => warnings.push(message), error() {} },
+    });
+    const incoming = (messageId, text) => ({
+      sender: { sender_type: 'user', sender_id: { open_id: requesterId } },
+      message: { message_id: messageId, message_type: 'text', chat_type: 'group',
+        chat_id: 'oc_chat', mentions: [{ id: { open_id: 'ou_self' } }],
+        content: JSON.stringify({ text }) },
+    });
+    await bridge.accept(incoming('om_long_1', '准备本轮结论'));
+    const resultMessageId = `om_sent_${replies.findIndex((send) => send.msg_type === 'interactive') + 1}`;
+    if (outcome === 'switched off') {
+      await bridge.accept(incoming('om_urgent_off', '/urgent off'));
+      assert.equal(urgentEnabled, false);
+      assert.match(replies.at(-1).content, /已关闭/);
+    }
+    await bridge.accept(incoming('om_long_2', '准备本轮结论'));
+    await bridge.accept(incoming('om_long_3', '准备本轮结论'));
+
+    if (outcome === 'buzzed') {
+      assert.equal(urgents.length, 3, 'every long task buzzes once');
+      assert.deepEqual(urgents[0], {
+        path: { message_id: resultMessageId },
+        data: { user_id_list: [requesterId] },
+        params: { user_id_type: 'open_id' },
+      });
+      assert.deepEqual(warnings, []);
+    } else if (outcome === 'switched off') {
+      assert.equal(urgents.length, 1, 'nothing is buzzed after /urgent off');
+      assert.deepEqual(warnings, []);
+    } else {
+      assert.equal(urgents.length, 1, 'a permission loss is reported once and not retried');
+      assert.equal(warnings.filter((message) => message.includes('99991672')).length, 1);
+    }
+  });
+}
+
 test('custom host activates only the Feishu handler even if update management fails', async () => {
   const calls = [];
   const errors = [];

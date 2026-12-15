@@ -6,6 +6,8 @@ import { t } from '../shared/i18n.mjs';
 export class FeishuResultStore {
   #path;
   #records = new Map();
+  /** messageId → record id, so routing a card action never scans every record. */
+  #routes = new Map();
   #tail = Promise.resolve();
   #loaded;
 
@@ -18,6 +20,7 @@ export class FeishuResultStore {
         const raw = JSON.parse(await readFile(this.#path, 'utf8'));
         if (raw.version !== 1 || !Array.isArray(raw.records)) throw new Error('Invalid result store');
         this.#records = new Map(raw.records.map((row) => [row.id, row]));
+        this.#routes = routesFor(this.#records);
       } catch (error) { if (error.code !== 'ENOENT') throw error; }
     })();
     await this.#loaded;
@@ -30,8 +33,7 @@ export class FeishuResultStore {
 
   async route(messageId) {
     await this.#load();
-    const record = [...this.#records.values()].find((row) =>
-      row.messages?.some((message) => message.messageId === messageId));
+    const record = this.#records.get(this.#routes.get(messageId));
     return record ? { key: record.key, chatId: record.chatId, resultId: record.id } : null;
   }
 
@@ -39,8 +41,16 @@ export class FeishuResultStore {
     const run = this.#tail.catch(() => {}).then(async () => {
       await this.#load();
       const next = new Map(this.#records);
+      const routes = new Map(this.#routes);
+      for (const message of next.get(record.id)?.messages ?? []) routes.delete(message.messageId);
       next.set(record.id, structuredClone(record));
-      if (next.size > 500) next.delete(next.keys().next().value);
+      if (next.size > 500) {
+        const evicted = next.keys().next().value;
+        for (const message of next.get(evicted)?.messages ?? []) routes.delete(message.messageId);
+        next.delete(evicted);
+      }
+      const stored = next.get(record.id);
+      for (const message of stored?.messages ?? []) routes.set(message.messageId, stored.id);
       if (this.#path) {
         await mkdir(dirname(this.#path), { recursive: true, mode: 0o700 });
         const temporary = `${this.#path}.${randomUUID()}.tmp`;
@@ -49,11 +59,20 @@ export class FeishuResultStore {
         await rename(temporary, this.#path);
       }
       this.#records = next;
+      this.#routes = routes;
       return structuredClone(record);
     });
     this.#tail = run;
     return run;
   }
+}
+
+function routesFor(records) {
+  const routes = new Map();
+  for (const record of records.values()) {
+    for (const message of record.messages ?? []) routes.set(message.messageId, record.id);
+  }
+  return routes;
 }
 
 // The configured adapter must return a verified durable record ID. The

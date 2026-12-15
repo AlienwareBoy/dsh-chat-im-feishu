@@ -1,6 +1,6 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
+import { createStepCardDebugLog } from './step-card-debug.mjs';
 import { captureGroupHistory } from '../shared/group-history.mjs';
 import { BusyMessageDispatcher, canAutomaticallySteer } from '../shared/busy-message-dispatcher.mjs';
 import { isPermissionCommand, runPermissionCommand } from '../shared/permission-command.mjs';
@@ -215,8 +215,15 @@ const REPAIR_URL_HOSTS = new Set([
 ]);
 
 const ARCHIVED_COMMAND = /^\/archived(?:\s+(on|off))?$/i;
+const URGENT_COMMAND = /^\/urgent(?:\s+(on|off))?$/i;
+/** A turn that ran at least this long gets its result card buzzed in-app. */
+const URGENT_LONG_TASK_MIN_DURATION_MS = 3 * 60_000;
+/** A question still unread after this long is buzzed in-app once. */
+const UNREAD_QUESTION_URGENT_DELAY_MS = 3 * 60_000;
+/** Feishu's "app lacks the permission for this API" code. */
+const FEISHU_PERMISSION_DENIED_CODE = '99991672';
 /** Matches fast card commands that should not be queued behind a running task. */
-const CARD_COMMAND = /^\/(?:m(?:enu)?|mode|new|help|status|compact|clear|(?:sessionlist|sessions)(?:\s|$)|workspacelist|workspaces|wsl|watchlist|archived(?:\s+(on|off))?)$/i;
+const CARD_COMMAND = /^\/(?:m(?:enu)?|mode|new|help|status|compact|clear|(?:sessionlist|sessions)(?:\s|$)|workspacelist|workspaces|wsl|watchlist|archived(?:\s+(on|off))?|urgent(?:\s+(on|off))?)$/i;
 const MODE_COMMAND = /^\/mode$/i;
 
 // ── Step push (分步直推) limits ──────────────────────────────────────────────
@@ -243,6 +250,13 @@ const STEP_PUSH_POST_CHUNK_MAX_BYTES = 24_000;
 /** Streaming-card mode coalesces card renders behind one PATCH per interval —
  *  patching the same message is far more rate sensitive than posting. */
 const STEP_STREAM_PATCH_MIN_INTERVAL_MS = 1_000;
+/** Feishu codes that mean "slow down" (frequency limit / transient failure):
+ *  worth one retry, never a reason to freeze the process card. */
+const RETRIABLE_FEISHU_CODES = new Set(['230020', '230006', '99991400']);
+const RETRIABLE_FEISHU_CODES_PATTERN = /230020|230006|99991400/;
+/** A requester verified as a chat member is not re-paged from Feishu for this long. */
+const CHAT_MEMBER_VERIFIED_TTL_MS = 5 * 60_000;
+const MAX_VERIFIED_CHAT_MEMBERS = 1_000;
 /** Confirm missed boundaries from history; elapsed time is never completion. */
 const MIRROR_CHECK_MS = 30_000;
 /** Retire orphan snapshots outside Feishu's message update window. */
@@ -320,7 +334,8 @@ function isFeishuLocalCommand(text, { hasImages = false, hasFiles = false } = {}
     || WATCH_COMMAND.test(command)
     || UNWATCH_COMMAND.test(command)
     || WATCHLIST_COMMAND.test(command)
-    || ARCHIVED_COMMAND.test(command);
+    || ARCHIVED_COMMAND.test(command)
+    || URGENT_COMMAND.test(command);
 }
 
 /**
@@ -432,18 +447,10 @@ const STEP_CARD_DEBUG_PATH = join(
   '.dsh/integrations/dsh-feishu/step-card-debug.ndjson',
 );
 
-/** Append one NDJSON diagnostic line for process-card delivery (local debug). */
-function logStepCardDebug(event, detail = {}) {
-  try {
-    mkdirSync(dirname(STEP_CARD_DEBUG_PATH), { recursive: true });
-    appendFileSync(
-      STEP_CARD_DEBUG_PATH,
-      `${JSON.stringify({ at: new Date().toISOString(), event, ...detail })}\n`,
-    );
-  } catch {
-    /* never break the ask path for diagnostics */
-  }
-}
+/** One NDJSON diagnostic line for process-card delivery (local debug). */
+const logStepCardDebug = createStepCardDebugLog(STEP_CARD_DEBUG_PATH, {
+  enabled: process.env.DSH_FEISHU_STEP_CARD_DEBUG !== '0',
+}).write;
 
 function nonEmptyString(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -733,6 +740,10 @@ export class FeishuHarnessBridge {
   #stepPushSendState = new Map();
   /** Live streaming step cards: key → per-turn card state (streaming_card mode). */
   #stepCards = new Map();
+  /** `${chatId}\0${open_id}` → the verified member entry, with the time it was verified. */
+  #verifiedChatMembers = new Map();
+  /** Set once Feishu reports the app cannot urgent messages; cleared only by a restart. */
+  #urgentAppUnavailable = false;
   /** In-flight turn stop markers: key → { requested } for 已停止 sealing. */
   #stepStopFlags = new Map();
   /** Injectable clock for step push throttling (tests pass a fake one). */
@@ -2282,6 +2293,20 @@ export class FeishuHarnessBridge {
       );
       return;
     }
+    if (URGENT_COMMAND.test(commandText)) {
+      const value = URGENT_COMMAND.exec(commandText)?.[1]?.toLowerCase();
+      if (value && typeof this.#state?.setLongTaskUrgent === 'function') {
+        await this.#state.setLongTaskUrgent(value === 'on');
+      }
+      const enabled = this.#state?.longTaskUrgentEnabled?.() ?? true;
+      let reply;
+      if (value === 'on') reply = t('已开启：超过 3 分钟的任务完成后会加急提醒你。');
+      else if (value === 'off') reply = t('已关闭：任务完成后不再加急提醒。');
+      else if (enabled) reply = t('长任务加急已开启：超过 3 分钟的任务完成后会加急提醒你。发送 /urgent off 可关闭。');
+      else reply = t('长任务加急已关闭。发送 /urgent on 可开启。');
+      await this.#send(event.message.chat_id, reply, { replyTo: event.message.message_id });
+      return;
+    }
     if (NUMBER_REPLY.test(commandText)) {
       const menu = this.#takeMenu(key);
       if (menu) {
@@ -3714,6 +3739,11 @@ export class FeishuHarnessBridge {
       id: record.recipient.id, chatId: record.chatId, signal: this.#signal,
     });
     if (resolved?.verified === true && resolved.id === record.recipient.id) member = resolved;
+    // A member verified moments ago in the same chat stays verified; only
+    // positive answers are remembered, and only for a few minutes.
+    const cacheKey = `${record.chatId}\0${record.recipient.id}`;
+    const cached = this.#verifiedChatMembers.get(cacheKey);
+    if (cached && Date.now() - cached.verifiedAt < CHAT_MEMBER_VERIFIED_TTL_MS) member = cached.member;
     for (let page = 0; !member && page < 10; page += 1) {
       const response = await this.#cardRequest('recipient check', () => this.#client.im.v1.chatMembers.get({
         path: { chat_id: record.chatId },
@@ -3726,6 +3756,7 @@ export class FeishuHarnessBridge {
       if (!pageToken) break;
     }
     if (!member) throw new Error('Recipient is not a verified member of this chat');
+    this.#rememberVerifiedChatMember(cacheKey, member);
     record.recipient.name = member.name || record.recipient.name;
     record.recipient.type = member.type || 'user';
     await this.#results.put(record);
@@ -3744,6 +3775,14 @@ export class FeishuHarnessBridge {
     if (response?.code && response.code !== 0) throw new Error('Recipient mention failed');
     record.notificationMessageId = response?.data?.message_id ?? null;
     await this.#results.put(record);
+  }
+
+  #rememberVerifiedChatMember(cacheKey, member) {
+    if (this.#verifiedChatMembers.size >= MAX_VERIFIED_CHAT_MEMBERS) {
+      const oldest = this.#verifiedChatMembers.keys().next().value;
+      if (oldest !== undefined) this.#verifiedChatMembers.delete(oldest);
+    }
+    this.#verifiedChatMembers.set(cacheKey, { verifiedAt: Date.now(), member });
   }
 
   async #sendAlienResult(event, key, answer, sessionId, existingMessageId = null, processElements = []) {
@@ -3814,9 +3853,83 @@ export class FeishuHarnessBridge {
       await this.#send(record.chatId, t('未能确认本次 @ 交接，请检查对象和群权限。'),
         { replyTo: messageId }).catch(() => undefined);
     }
+    await this.#urgentLongTaskResult(await this.#results.get(record.id), messageId);
     return createDeliveryReceipt({
       deliveryId: event.message.message_id, presentation: 'alien-buddy', providerMessageIds: [messageId],
     });
+  }
+
+  /**
+   * Buzz the requester in-app when a long task finishes, so a multi-minute
+   * answer is not missed. Feishu only urgents the bot's own message to a chat
+   * member, and only while the app holds the urgent permission: a permission
+   * loss is reported once and the feature stays off until a restart.
+   */
+  async #urgentLongTaskResult(record, messageId) {
+    if (this.#urgentAppUnavailable || messageId === null) return;
+    if (!(this.#state?.longTaskUrgentEnabled?.() ?? true)) return;
+    if (!(record?.durationMs >= URGENT_LONG_TASK_MIN_DURATION_MS)) return;
+    const recipientId = record.recipient?.id;
+    if (record.recipient?.type === 'bot' || typeof recipientId !== 'string' || !recipientId) return;
+    if (typeof this.#client?.im?.v1?.message?.urgentApp !== 'function') return;
+    try {
+      await this.#urgentAppMessage(messageId, recipientId, 'result urgent');
+    } catch (error) {
+      this.#reportUrgentFailure(error);
+    }
+  }
+
+  /**
+   * A question nobody has read three minutes later is buzzed in-app once.
+   * Feishu's read-status API decides: the requester is buzzed only when it
+   * confirms the message is still unread. Any failure means no reminder, and
+   * the question flow is never affected.
+   */
+  #scheduleUnreadQuestionUrgent(pending, messageId) {
+    const actor = pending.actor;
+    if (this.#urgentAppUnavailable || typeof actor !== 'string' || !actor
+      || typeof this.#client?.im?.v1?.message?.readUsers !== 'function'
+      || typeof this.#client.im.v1.message.urgentApp !== 'function') return;
+    const questionIndex = pending.index;
+    pending.unreadUrgentTimer = setTimeout(async () => {
+      if (pending.inactive || pending.index !== questionIndex || this.#signal?.aborted) return;
+      try {
+        const read = await this.#cardRequest('question read check', () => this.#client.im.v1.message.readUsers({
+          path: { message_id: messageId },
+          params: { user_id_type: 'open_id' },
+        }));
+        if ((read?.code && read.code !== 0) || pending.inactive) return;
+        // The API lists readers only; an absent requester has not seen the question.
+        if ((read?.data?.items ?? []).some((reader) => reader.user_id === actor)) return;
+        await this.#urgentAppMessage(messageId, actor, 'question urgent');
+      } catch (error) {
+        this.#reportUrgentFailure(error);
+      }
+    }, UNREAD_QUESTION_URGENT_DELAY_MS);
+    pending.unreadUrgentTimer.unref?.();
+  }
+
+  /** One in-app buzz for `userId` on a message the bot itself sent. */
+  async #urgentAppMessage(messageId, userId, stage) {
+    const response = await this.#cardRequest(stage, () => this.#client.im.v1.message.urgentApp({
+      path: { message_id: messageId },
+      data: { user_id_list: [userId] },
+      params: { user_id_type: 'open_id' },
+    }));
+    if (response?.code && response.code !== 0) {
+      throw Object.assign(new Error(`Feishu urgent failed: ${response.msg || response.code}`), {
+        code: response.code,
+      });
+    }
+  }
+
+  #reportUrgentFailure(error) {
+    if (String(error?.code ?? '') === FEISHU_PERMISSION_DENIED_CODE) {
+      this.#urgentAppUnavailable = true;
+      this.#logger.warn?.('[dsh-feishu] 应用内加急被飞书拒绝（99991672，权限不足），本次运行内不再尝试；开通加急权限并发布后重启生效。');
+      return;
+    }
+    this.#logger.warn?.('[dsh-feishu] in-app urgent was not delivered:', mirrorErrorText(error));
   }
 
   #rememberCardRoute(messageId, chatId, options) {
@@ -4328,6 +4441,9 @@ export class FeishuHarnessBridge {
             : (settings.agentPreset || t('跟随默认')),
         }));
       }
+      lines.push((this.#state?.longTaskUrgentEnabled?.() ?? true)
+        ? t('长任务加急：开启（超过 3 分钟的任务完成后加急提醒）')
+        : t('长任务加急：关闭'));
       await this.#send(chatId, lines.join('\n'), { replyTo });
     } catch (error) {
       await this.#sendFailure(chatId, error, { logLabel: 'status text', replyTo });
@@ -6054,16 +6170,24 @@ export class FeishuHarnessBridge {
 
   /** Append one line to a foldable panel, shedding oldest lines past budget. */
   #pushPanelLine(block, line) {
-    if (!Array.isArray(block.lines)) block.lines = [];
+    if (!Array.isArray(block.lines)) {
+      block.lines = [];
+      block.bytes = 0;
+    }
     block.omitted = Number(block.omitted) || 0;
-    let size = Buffer.byteLength(block.lines.join('\n'), 'utf8');
+    // `block.bytes` is the summed byte length of the lines, so byteLength(lines.join('\n'))
+    // is derived instead of re-measured on every push.
+    let sum = block.bytes ??= block.lines.reduce((total, existing) => total + Buffer.byteLength(existing, 'utf8'), 0);
     const incoming = Buffer.byteLength(line, 'utf8');
+    let size = block.lines.length > 0 ? sum + block.lines.length - 1 : 0;
     while (block.lines.length > 0 && size + incoming > STEP_STREAM_PANEL_MAX_BYTES) {
       const removed = block.lines.shift();
       block.omitted += 1;
-      size -= Buffer.byteLength(`${removed}\n`, 'utf8');
+      sum -= Buffer.byteLength(removed, 'utf8');
+      size = block.lines.length > 0 ? sum + block.lines.length - 1 : 0;
     }
     block.lines.push(line);
+    block.bytes = sum + incoming;
   }
 
   /**
@@ -6181,44 +6305,60 @@ export class FeishuHarnessBridge {
   /** Sync only this interaction's cards; earlier interactions remain sealed. */
   async #deliverStepCardContent(card, blocks, status, existingId = null) {
     const branding = this.#stepCardBranding();
-    const rich = stepStreamCard(blocks, { status, branding });
-    const plain = stepStreamCardPlain(blocks, { status, branding });
-    const attempts = card.plainOnly ? [plain] : [rich, plain];
+    // Built on demand: the plain fallback is only rendered when the rich card is rejected.
+    const build = {
+      rich: () => stepStreamCard(blocks, { status, branding }),
+      plain: () => stepStreamCardPlain(blocks, { status, branding }),
+    };
     let lastError = null;
-    for (const content of attempts) {
-      const mode = content === plain ? 'plain' : 'rich';
-      try {
-        if (existingId) {
-          await this.#patchStepCard(existingId, content);
-          logStepCardDebug('patch_ok', {
-            mode, messageId: existingId, status, blocks: blocks.length,
-          });
-          return { id: existingId, content, mode };
-        }
-        const id = await this.#sendCard(card.chatId, content, card.deliveryViaOpenId
-          ? { receiveIdType: 'open_id' }
-          : {
+    for (const mode of card.plainOnly ? ['plain'] : ['rich', 'plain']) {
+      const content = build[mode]();
+      // The card on Feishu already shows exactly this content: no PATCH needed.
+      if (existingId && card.renderedCardContents.get(existingId) === content) {
+        return { id: existingId, content, mode };
+      }
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          if (existingId) {
+            await this.#patchStepCard(existingId, content);
+            logStepCardDebug('patch_ok', {
+              mode, messageId: existingId, status, blocks: blocks.length,
+            });
+            return { id: existingId, content, mode };
+          }
+          const id = await this.#sendCard(card.chatId, content, card.deliveryViaOpenId
+            ? { receiveIdType: 'open_id' }
+            : {
+              replyTo: card.replyToMessageId,
+              replyInThread: true,
+              // Never silently dump a process card onto the main feed.
+              strictRoute: true,
+            });
+          logStepCardDebug('create_ok', {
+            mode, messageId: id, status, blocks: blocks.length,
             replyTo: card.replyToMessageId,
-            replyInThread: true,
-            // Never silently dump a process card onto the main feed.
-            strictRoute: true,
           });
-        logStepCardDebug('create_ok', {
-          mode, messageId: id, status, blocks: blocks.length,
-          replyTo: card.replyToMessageId,
-        });
-        if (mode === 'plain') card.plainOnly = true;
-        return { id, content, mode };
-      } catch (error) {
-        lastError = error;
-        logStepCardDebug('deliver_fail', {
-          mode,
-          status,
-          existingId,
-          replyTo: card.replyToMessageId,
-          error: mirrorErrorText(error),
-          code: error?.code ?? error?.feishuCode ?? null,
-        });
+          if (mode === 'plain') card.plainOnly = true;
+          return { id, content, mode };
+        } catch (error) {
+          lastError = error;
+          logStepCardDebug('deliver_fail', {
+            mode,
+            status,
+            existingId,
+            replyTo: card.replyToMessageId,
+            attempt,
+            error: mirrorErrorText(error),
+            code: error?.code ?? error?.feishuCode ?? null,
+          });
+          // A rate-limited PATCH gets one retry after the patch interval before
+          // the card degrades to plain or freezes for the rest of the turn.
+          if (attempt === 0 && existingId && this.#isRetriableSendError(error)) {
+            await this.#stepPushClock.delay(STEP_STREAM_PATCH_MIN_INTERVAL_MS);
+            continue;
+          }
+          break;
+        }
       }
     }
     throw lastError ?? new Error('step card deliver failed');
@@ -6496,8 +6636,8 @@ export class FeishuHarnessBridge {
   #isRetriableSendError(error) {
     const structured = [error?.code, error?.feishuCode, error?.response?.data?.code]
       .map((value) => String(value ?? ''));
-    return structured.some((code) => code === '230020' || code === '230006')
-      || /230020|230006/.test(error?.message ?? '');
+    return structured.some((code) => RETRIABLE_FEISHU_CODES.has(code))
+      || RETRIABLE_FEISHU_CODES_PATTERN.test(error?.message ?? '');
   }
 
   #formatElapsed(ms) {
@@ -7849,6 +7989,8 @@ export class FeishuHarnessBridge {
     // 评审补充（#162）：每次呈现先重置——本题走文本路径（或卡片回退到文本）
     // 时不得沿用上一题的卡消息 id，否则后一题的回执会覆盖前一张已答卡。
     pending.questionCardMessageId = null;
+    // The previous question was answered; its unread reminder no longer applies.
+    clearTimeout(pending.unreadUrgentTimer);
     if (interactive) {
       // Single-choice question with options: render each option as a button.
       messageId = await this.#sendCard(
@@ -7898,6 +8040,7 @@ export class FeishuHarnessBridge {
       // issue #162：仅卡片路径成功时记录——文本回退产生的消息 id 不参与已答回写。
       if (presentedAsCard) pending.questionCardMessageId = messageId;
       if (pending.inactive) this.#rememberResolvedInteraction(pending.key, pending);
+      if (!pending.inactive) this.#scheduleUnreadQuestionUrgent(pending, messageId);
     }
     pending.needsPresentation = false;
   }
@@ -7944,6 +8087,7 @@ export class FeishuHarnessBridge {
     this.#pendingInteractions.delete(key);
     this.#interactionKeys.delete(pending.interactionId);
     pending.inactive = true;
+    clearTimeout(pending.unreadUrgentTimer);
     pending.onClear?.();
     return pending;
   }

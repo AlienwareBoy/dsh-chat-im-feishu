@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StateStore } from '../../../src/channels/feishu/state-store.mjs';
@@ -47,6 +47,71 @@ test('StateStore resumes writes after a rename failure and persists queued chang
   assert.deepEqual(reloaded.snapshot().seenMessageIds, [
     'message-failed', 'message-after', 'message-last',
   ]);
+});
+
+test('StateStore keeps a fixed window of seen ids across eviction and reload', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-feishu-state-seen-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'state.json');
+  const store = await new StateStore(path).load();
+  await Promise.all(Array.from({ length: 1_002 }, (_, index) => store.markSeen(`message-${index}`)));
+  assert.equal(store.hasSeen('message-1'), false);
+  assert.equal(store.hasSeen('message-2'), true);
+  assert.equal(store.hasSeen('message-1001'), true);
+
+  // An evicted id may be seen again; it then becomes the newest entry.
+  await store.markSeen('message-0');
+  assert.equal(store.hasSeen('message-0'), true);
+  assert.equal(store.hasSeen('message-2'), false);
+
+  const reloaded = await new StateStore(path).load();
+  assert.equal(reloaded.hasSeen('message-1'), false);
+  assert.equal(reloaded.hasSeen('message-0'), true);
+  assert.equal(reloaded.snapshot().seenMessageIds.length, 1_000);
+});
+
+test('StateStore coalesces concurrent mutations instead of writing once per mutation', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-feishu-state-coalesce-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'state.json');
+  // A payload large enough for a single write to take measurable time.
+  const sessions = Object.fromEntries(
+    Array.from({ length: 60_000 }, (_, index) => [`group:${index}`, `session-${index}`]),
+  );
+  await writeFile(path, JSON.stringify({ version: 1, sessions, seenMessageIds: [], watches: {} }));
+  const store = await new StateStore(path).load();
+
+  const singleStarted = performance.now();
+  await store.setSession('group:single', 'session-single');
+  const singleWriteMs = performance.now() - singleStarted;
+
+  const batchStarted = performance.now();
+  await Promise.all(Array.from({ length: 200 }, (_, index) => store.markSeen(`message-${index}`)));
+  const batchMs = performance.now() - batchStarted;
+
+  // The write already in flight plus one trailing write; never 200 × a single write.
+  assert.ok(
+    batchMs < singleWriteMs * 12,
+    `200 concurrent mutations took ${batchMs.toFixed(1)}ms; one write takes ${singleWriteMs.toFixed(1)}ms`,
+  );
+  const reloaded = await new StateStore(path).load();
+  assert.equal(reloaded.snapshot().seenMessageIds.length, 200);
+  assert.equal(reloaded.sessionFor('group:single'), 'session-single');
+});
+
+test('StateStore resolves a mutation only after the disk file contains it', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-feishu-state-durable-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'state.json');
+  const store = await new StateStore(path).load();
+  // Both arrive before any write has finished, so they share one write loop.
+  const first = store.setSession('group:one', 'session-one');
+  const second = store.markSeen('message-late');
+  await second;
+  const persisted = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(persisted.seenMessageIds, ['message-late']);
+  assert.equal(persisted.sessions['group:one'], 'session-one');
+  await first;
 });
 
 test('StateStore persists managed-topic roots (thread_id → root message)', async () => {

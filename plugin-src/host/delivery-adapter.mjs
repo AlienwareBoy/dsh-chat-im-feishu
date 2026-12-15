@@ -350,6 +350,23 @@ export function createDeliveryAdapter({
   if (typeof stateFor !== 'function') {
     throw new TypeError('delivery adapter requires a bot state getter');
   }
+  // A bot name comes from a verified Feishu round trip and only changes when
+  // the app itself is renamed, so one lookup per bot serves this long instead
+  // of one lookup per turn end and per mirrored message.
+  const botNames = new Map();
+  const BOT_NAME_TTL_MS = 5 * 60_000;
+  const botNameFor = async (botId) => {
+    if (typeof coreController.describeDeliveryAccount !== 'function') return null;
+    const cached = botNames.get(botId);
+    if (cached && Date.now() - cached.at < BOT_NAME_TTL_MS) return cached.name;
+    try {
+      const name = (await coreController.describeDeliveryAccount(botId))?.name ?? null;
+      botNames.set(botId, { at: Date.now(), name });
+      return name;
+    } catch {
+      return null; // a failed verification is never remembered
+    }
+  };
   const syncTarget = async (botId, targetId, sessionId, { allowParts = true, privateOnly = false } = {}) => {
     const configured = configuredSessionSyncTargets(workspaces, botId).find((entry) => entry.targetId === targetId);
     const target = sessionSyncTarget(channel, workspaces, configured);
@@ -447,15 +464,7 @@ export function createDeliveryAdapter({
       const found = await findBySession(workspaces, stateFor, sessionId, channel);
       if (found === null) return null;
       const { botId, binding } = found;
-      let botName = null;
-      try {
-        if (typeof coreController.describeDeliveryAccount === 'function') {
-          botName = (await coreController.describeDeliveryAccount(botId))?.name ?? null;
-        }
-      } catch {
-        botName = null;
-      }
-      return { channel, botId, botName, ...binding };
+      return { channel, botId, botName: await botNameFor(botId), ...binding };
     },
 
     /**

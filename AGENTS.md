@@ -89,10 +89,13 @@ Docker / 容器部署「重启容器即生效」**不能**套用到桌面 Electr
  - 更多设置删「投递设置」「绑定 DS Bot」「语音交互」；通用只留排队/插话
  - 忙碌跟进：有过程卡时把「用户补充了信息…」写入当前思考面板，不再单独发「已排队 / 已提交补充」Alien Buddy 提示；**立刻并进当前任务请选「插话」**（排队仍等当前任务结束后再处理）
  - Cursor 密钥凭据名改为合法 `DSH_FEISHU_CURSOR_API_KEY`（修复非法 `/` 导致的 Desktop 启动崩溃）
+ - 全链路去冗余（2026-12-15，分支 `feat/full-chain-cache-and-feishu-capabilities`，记录见 `docs/方案/全链路去冗余与飞书加急能力落地记录.md`）：状态文件写盘合并（同一时刻只有一次在途写，期间的变化共用一次尾写）；`hasSeen` 改 Set；过程卡内容未变不再 PATCH、纯文本降级按需构建、限流码先等一个间隔重试一次；`/urgent on|off` 长任务完成加急 + 提问卡 3 分钟未读加急；群成员校验结果缓存 5 分钟；机器人名称验签缓存 5 分钟
 - **进行中 / 待办**
  - Cursor 引擎流式过程卡 / 工具审批与 DeepSeek 对齐（现已能新建会话并回最终答案）
  - `/repair` 文案与「一键开浏览器」对齐（避免仍导向扫码为主）
+ - 应用内加急需要飞书应用具备加急权限；未开通时只在 Host 日志提示一次，不阻断答案与提问
 - **已知注意**
+ - 过程卡 debug 日志超过 2 MB 轮转到 `step-card-debug.ndjson.1`（只留一份）；设置环境变量 `DSH_FEISHU_STEP_CARD_DEBUG=0` 可关闭
  - Cursor 密钥：设置页 input 确认后落本机凭据库（不因 Cursor.me 对 `grok_` 密钥报 Invalid Service Token 而拦保存）；也可预先有 `CURSOR_API_KEY` / `~/.cursor/sdk/auth.json`。过期才再出 input。控制台：Cursor Dashboard → API Keys / Integrations
  - 昊昊执行官一类重度授权应用：tenant 往往已很全；相对最低清单常见缺口多为 `im:message.group_msg.include_bot:read`、tenant 侧 `im:message:recall`
  - `im.message.receive_v1` / `card.action.trigger` 不在「开通权限」里；去「事件与回调」

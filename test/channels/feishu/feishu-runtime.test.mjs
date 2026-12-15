@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { FeishuRuntime } from '../../../src/channels/feishu/feishu-runtime.mjs';
 import { FeishuHarnessBridge } from '../../../src/channels/feishu/bridge.mjs';
 import { FeishuResultStore } from '../../../src/channels/feishu/result-store.mjs';
@@ -1283,4 +1285,37 @@ test('checked history refuses a result after the runtime stops during SDK listin
  const pending=runtime.historyChecked({botId:'bot',appId:'app',botOpenId:'bot',fingerprint:'a'.repeat(64)},
  {messageId:'anchor',conversationId:'chat',actorId:'human'},{scope:'group',limit:1});
  await started;await runtime.stop();release();await assert.rejects(pending,{code:'bot-not-connected'});
+});
+
+test('FeishuResultStore routes a message id through an index that follows rewrites, eviction and reload', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-feishu-result-store-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'results.json');
+  const store = new FeishuResultStore(path);
+  const record = (id, messageIds) => ({
+    id, key: `group:${id}`, chatId: `oc_${id}`,
+    messages: messageIds.map((messageId) => ({ messageId })),
+  });
+  await store.put(record('one', ['om_1', 'om_2']));
+  await store.put(record('two', ['om_3']));
+  assert.deepEqual(await store.route('om_2'), { key: 'group:one', chatId: 'oc_one', resultId: 'one' });
+  assert.deepEqual(await store.route('om_3'), { key: 'group:two', chatId: 'oc_two', resultId: 'two' });
+  assert.equal(await store.route('om_unknown'), null);
+
+  // A rewrite that drops a message stops routing it.
+  await store.put(record('one', ['om_2']));
+  assert.equal(await store.route('om_1'), null);
+  assert.equal((await store.route('om_2')).resultId, 'one');
+
+  const reloaded = new FeishuResultStore(path);
+  assert.equal((await reloaded.route('om_3')).resultId, 'two');
+
+  // Past the record cap the oldest records leave, and their messages stop routing.
+  for (let index = 0; index < 500; index += 1) {
+    await store.put(record(`bulk-${index}`, [`om_bulk_${index}`]));
+  }
+  assert.equal(await store.route('om_2'), null);
+  assert.equal(await store.route('om_3'), null);
+  assert.equal((await store.route('om_bulk_0')).resultId, 'bulk-0');
+  assert.equal((await store.route('om_bulk_499')).resultId, 'bulk-499');
 });

@@ -752,3 +752,21 @@ test('DeliveryService exposes only display context from suggestion adapters', as
     context: { speakerName: 'Speaker', lastSpokeAt: '2026-01-02T03:04:05.000Z' },
   }, { kind: 'chat', route: { chatId: '456' } }]);
 });
+
+test('a bot name is verified once per bot instead of once per session lookup', async () => {
+  let lookups = 0;
+  const state = { snapshot: () => ({ sessions: { 'p2p:ou_reader': 'session-1' } }) };
+  const adapter = createDeliveryAdapter({
+    channel: 'feishu', workspaces: { listBotIds: () => ['bot_a'] }, dsBot: null,
+    stateFor: async () => state,
+    coreController: {
+      async sendProactiveText() {},
+      async describeDeliveryAccount() { lookups += 1; return { name: '机器人A' }; },
+    },
+  });
+  const first = await adapter.describeConversationBySession('session-1');
+  assert.equal(first.botName, '机器人A');
+  assert.equal((await adapter.describeConversationBySession('session-1')).botName, '机器人A');
+  assert.equal(lookups, 1, 'the second lookup reuses the verified name');
+  assert.equal(await adapter.describeConversationBySession('session-unknown'), null);
+});
