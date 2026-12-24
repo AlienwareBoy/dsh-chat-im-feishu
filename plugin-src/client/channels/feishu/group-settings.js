@@ -217,11 +217,11 @@ export function SessionModeEditor({ value = true, disabled = false, onSave }) {
     'aria-label': '会话模式',
     onChange: (event) => { void change(event); },
   },
-  h('option', { value: 'topic' }, '话题模式（默认：@ 提问开独立话题）'),
+  h('option', { value: 'topic' }, '话题模式（每个话题独立会话）'),
   h('option', { value: 'chat' }, '对话模式（在会话主窗口回复）')),
   h('p', { className: 'dim-feishuGroupHelp' },
     current === 'topic'
-      ? '话题模式：在群聊或私聊里 @机器人 提问时，会在该消息下开独立飞书话题并在话题内回答；话题是独立会话，后续消息同属一条会话。已在话题内的消息始终留在同一话题。只发一个 @机器人（打开菜单）不会新建话题。'
+      ? '私聊直接提问、群聊 @机器人 提问，会从这条消息开独立会话。在话题里追问会沿用该会话。只发一个 @机器人 打开菜单，不新建话题。'
       : '对话模式：@机器人 提问后在会话主窗口回复，不自动开话题。若用户已在某个话题里说话，回复仍会留在该话题，不会甩到群主会话。'),
   error ? h('p', {
     className: 'dim-feishuGroupError',

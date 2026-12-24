@@ -37,8 +37,9 @@ function FeishuPanel({ calls, workspaceDirectoryPicker, history, preferredSectio
             h('div', { className: 'dim-brandHeading' },
               h('strong', { className: 'dim-brandName' }, 'Alien Buddy'),
               h('span', { className: 'dim-brandVersion' }, `v${manifest.version}`)),
-            h('p', null, '飞书机器人')),
+            h('p', null, showGlobal?'工作站 / 通用设置':account?'工作站 / 机器人配置':'工作站 / 飞书机器人')),
           h('div', { className: 'dim-titleActions' },
+            h('a',{className:'ab-site-link',href:'http://127.0.0.1:38971/alien-buddy',target:'_blank',rel:'noopener noreferrer'},'产品首页 ↗'),
             h('button', {
               type: 'button',
               className: 'dim-deliveryButton',

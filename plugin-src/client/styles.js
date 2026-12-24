@@ -1,3 +1,4 @@
+import {stationTheme} from './station-theme.js';
 export const IM_STYLE_ID = 'alien-dsh-im-feishu-settings';
 
 const CSS = String.raw`
@@ -952,7 +953,7 @@ export function installImStyles() {
   const style = document.createElement('style');
   style.dataset.plugin = '@alien/dsh-im-feishu';
   style.dataset.pluginCss = IM_STYLE_ID;
-  style.textContent = CSS;
+  style.textContent = CSS+stationTheme;
   document.head.appendChild(style);
   return () => style.remove();
 }

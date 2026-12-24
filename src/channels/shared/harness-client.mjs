@@ -1,4 +1,5 @@
 import { groupHistoryAccess } from './group-history-access.mjs';
+import { registerInput } from '../../../plugin-src/host/bot-cli/bindings.mjs';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -2067,6 +2068,7 @@ export class HarnessClient {
     const promptRpcId = transferredPromptRpcId ?? `${this.#rpcIdPrefix}-${randomUUID()}`;
     diagnostic.promptRpcId = promptRpcId;
     const releasePromptInputOrigin = registerImInputOrigin(this.#interactionRegistry, promptRpcId);
+    const releaseCliInput = registerInput(promptRpcId, sessionId, options.cliRoute);
     const tracker = new HarnessReplyTracker({
       promptRpcId,
       afterSeq: baselineSeq,
@@ -2434,6 +2436,7 @@ export class HarnessClient {
         throw turnStoppedError();
       }
     } finally {
+      releaseCliInput();
       releasePromptInputOrigin();
       if (!promptAccepted || (turnFinished && !handedOff)) {
         for (const staged of stagedBatches) {

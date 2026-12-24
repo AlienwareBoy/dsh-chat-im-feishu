@@ -1,4 +1,8 @@
 import { getGroupHistoryStore } from '../../group-history-runtime.mjs';
+import { workspaceMemory } from '../../bot-cli/workspace-memory.mjs';
+import { installView } from '../../session-view.mjs';
+import { stableCallback } from '../../view-callback.mjs';
+import { ensureAppConfig } from '../../../../src/channels/feishu/app-config.mjs';
 import { getImageInputSettingsStore } from '../../../../src/channels/shared/image-input-settings-store.mjs';
 import { t } from '../../../../src/channels/shared/i18n.mjs';
 import { homedir } from 'node:os';
@@ -242,6 +246,14 @@ export async function createProductionController(ctx, config = {}, internals = {
   const wsAgent = createFeishuWebSocketAgent(proxyEnv, internals.createProxyAgent);
 
   const modelCatalog = (options) => listModelCatalog(harness, options);
+  const resultStores=new Map();
+  const storeFor=id=>{if(!resultStores.has(id))resultStores.set(id,new FeishuResultStore(join(paths.bots,id,'alien-buddy-results.json')));return resultStores.get(id);};
+  const view=installView(ctx,async id=>{
+    const bot=listConfiguredBots().find(b=>b.id===id);
+    return bot && {store:storeFor(id),state:await stateFor(bot),name:bot.botName||'机器人',domain:bot.domain,
+      workspace:workspaces.workspaceFor(id),appId:bot.appId,secret:async()=>(await ctx.credentials.resolve(bot.secretRef))?.value,
+      prepareLogin:async()=>scheduleConfig(bot,(await ctx.credentials.resolve(bot.secretRef))?.value)};
+  },fetch,stableCallback());
   const coreController = new Controller({
     logger,
     registerApp: (options) => lark.registerApp(options),
@@ -249,6 +261,7 @@ export async function createProductionController(ctx, config = {}, internals = {
     credentials: ctx.credentials,
     configStore: observedConfigStore,
     createRuntime: async ({ botId, config: botConfig, appSecret, repair, acceptExternal }) => {
+      scheduleConfig(botConfig,appSecret);
       const state = await stateFor(botConfig);
       const id = botId ?? botConfig.id ?? botConfig.appId;
       await workspaces.ensure(id, {
@@ -273,7 +286,16 @@ export async function createProductionController(ctx, config = {}, internals = {
         lark,
         alienBuddy: {
           ...config.alienBuddy,
-          store: new FeishuResultStore(join(paths.bots, id, 'alien-buddy-results.json')),
+          domain: botConfig.domain,
+          detailUrl: resultId=>view.url(id,resultId),
+          summarize:async(prompt,signal)=>{
+            const opts={workspace:workspaces.workspaceFor(id),signal};
+            const session=await harness.createSession(opts);
+            try{return await harness.ask(session,prompt,{...opts,timeoutMs:90000});}
+            finally{await harness.archiveWorkspaceSession(session,{workspace:opts.workspace,stopActivity:true}).catch(()=>{});}
+          },
+          saveResult: config.alienBuddy?.saveResult ?? workspaceMemory(id,workspaces,listConfiguredBots),
+          store: storeFor(id),
           resolveRecipient: config.alienBuddy?.resolveRecipient ?? (async ({ id: recipientId, chatId }) => {
             const bot = listConfiguredBots().find((item) => item.botOpenId === recipientId);
             if (!bot) return null;
@@ -363,6 +385,28 @@ export async function createProductionController(ctx, config = {}, internals = {
     },
   });
 
+  const attempted=new Map();
+  let configQueue=Promise.resolve(),closing=false;
+  function scheduleConfig(bot,secret){
+    const key=bot.domain+':'+bot.appId;
+    if(!bot.appId||!secret||closing)return;
+    const previous=attempted.get(key);
+    if(previous && previous.until>Date.now())return previous.task;
+    const entry={until:Infinity,task:null};attempted.set(key,entry);
+    configQueue=configQueue.then(async()=>{
+      if(closing||!listConfiguredBots().some(b=>b.appId===bot.appId&&!b.deletionPending))return;
+      if(!lark.Client)return;
+      const client=new lark.Client({appId:bot.appId,appSecret:secret,
+        domain:bot.domain==='lark'?lark.Domain.Lark:lark.Domain.Feishu,
+        logger:Object.fromEntries(['info','warn','error','debug','trace','fatal'].map(k=>[k,()=>{}]))});
+      const result=await ensureAppConfig(client,bot.appId,bot.domain);
+      if(!['verified','already_configured'].includes(result.status)){
+        entry.until=Date.now()+60000;
+        logger.warn?.('[dsh-feishu] OAuth callback configuration:',bot.appId,result);
+      }
+    }).catch(()=>{entry.until=Date.now()+60000;logger.warn?.('[dsh-feishu] OAuth callback configuration unavailable:',bot.appId);});
+    entry.task=configQueue;return configQueue;
+  }
   const supervisor = createSupervisor({
     controller,
     harness,
@@ -379,6 +423,8 @@ export async function createProductionController(ctx, config = {}, internals = {
     }),
     ready: supervisor.ready,
     async close() {
+      closing=true;
+      view.close();
       await supervisor.close();
       await controller.close();
       harness.stopManagedProcess();

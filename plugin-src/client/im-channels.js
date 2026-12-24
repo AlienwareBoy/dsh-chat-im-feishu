@@ -1,6 +1,7 @@
 // Read-only directory of every DSH-IM channel and its bound DSH sessions.
 // Opened from the IM settings toolbar; it has no permanent sidebar entry.
 import * as React from 'react';
+import {markdown} from '../../browser/markdown.mjs';
 import { callManagementRpc } from '../management-rpc.mjs';
 import { h, IM_LOCALE_NAMESPACE, imLocale, localizeTemplate, localizeText } from './i18n.js';
 import { IM_MAIN_PANEL_ID } from './plugin-page.js';
@@ -237,14 +238,15 @@ class ChannelListPage extends React.Component {
     const status = this.state.copyStatus?.sessionId === sessionId ? this.state.copyStatus : null;
     return h('tr', { key: `${group.channel}:${row.botId}:${row.key}:${sessionId}` },
       h('td', { style: styles.td },
-        h('code', { style: styles.code }, text(row.key)),
-        h('span', { style: styles.secondary }, `bot：${text(row.botId)}`)),
+        h('strong',null,row.botName || ('机器人 · '+text(row.botId).slice(-6))),
+        h('span',{style:styles.secondary},text(row.key).startsWith('group:')?'群聊':'私聊',
+          /:(thread|managed):/.test(row.key)?' / 独立话题':' / 主会话')),
       h('td', { style: styles.td },
         h('button', {
           type: 'button', style: { ...styles.button, ...styles.code, padding: '4px 6px', textAlign: 'left' },
           className: 'im-channel-session-open', onClick: () => { void this.openSession(group, row); },
           'aria-label': localizeTemplate('查看会话 {sessionId}', { sessionId }), title: '查看该会话的用户与助手正文',
-        }, sessionId)),
+        }, '查看会话 ↗'),h('small',{style:styles.secondary},sessionId.slice(-8))),
       h('td', { style: { ...styles.td, width: 88 } },
         h('button', {
           type: 'button', style: styles.button, className: 'im-channel-session-copy',
@@ -263,8 +265,8 @@ class ChannelListPage extends React.Component {
       h('div', { style: styles.tableWrap },
         h('table', { style: styles.table },
           h('thead', null, h('tr', null,
-            h('th', { style: styles.th }, '通道 / 会话键'),
-            h('th', { style: styles.th }, 'DSH 会话 ID'),
+            h('th', { style: styles.th }, '机器人 / 来源'),
+            h('th', { style: styles.th }, '会话'),
             h('th', { style: styles.th }, '操作'))),
           h('tbody', null, rows.map(row => this.renderRow(group, row))))));
   }
@@ -275,13 +277,14 @@ class ChannelListPage extends React.Component {
     return h('article', {
       key: message.id || `${message.seq}:${message.role}`,
       className: `im-channel-message im-channel-message-${message.role}`,
-      style: { ...styles.message, ...(message.role === 'user' ? styles.userMessage : null) },
+      style: { ...styles.message, width:'min(82%, 880px)', boxSizing:'border-box',
+        alignSelf:message.role==='user'?'flex-end':'flex-start', ...(message.role === 'user' ? styles.userMessage : null) },
     },
     h('div', { style: styles.messageMeta },
       h('strong', null, role),
       h('span', null, time || (Number.isInteger(message.seq)
         ? localizeTemplate('事件 {seq}', { seq: message.seq }) : ''))),
-    h('div', { style: styles.messageText }, text(message.text)),
+    h('div', { className:'ab-transcript-md',dangerouslySetInnerHTML:{__html:markdown(text(message.text),'feishu')} }),
     message.truncated ? h('div', { style: styles.secondary }, '本条消息过长，已截断。') : null);
   }
 
@@ -304,9 +307,8 @@ class ChannelListPage extends React.Component {
       h('header', { style: { ...styles.header, flexWrap: 'wrap' } },
         h('div', null,
           h('h1', { style: styles.title }, '会话内容'),
-          h('p', { style: styles.detailMeta }, `${label} · ${selected.key}`),
-          h('code', { style: styles.code }, selected.sessionId),
-          h('p', { style: styles.description }, '只读显示用户与助手正文；系统提示、工具调用和内部推理不显示。')),
+          h('details',{className:'ab-binding'},h('summary',null,label+' · 查看绑定信息'),
+            h('code',{style:styles.code},selected.key),h('br'),h('code',{style:styles.code},selected.sessionId))),
         h('div', { style: styles.actions },
           this.renderBackToIm(),
           h('button', { type: 'button', className: 'im-channel-back', style: styles.button, onClick: this.backToList }, '返回列表'),
@@ -362,7 +364,7 @@ class ChannelListPage extends React.Component {
         h('header', { style: { ...styles.header, flexWrap: 'wrap' } },
           h('div', null,
             h('h1', { style: styles.title }, '会话记录'),
-            h('p', { style: styles.description }, '只读列出各 IM 通道当前绑定的 DSH 会话；点击会话 ID 查看正文，不会修改绑定。')),
+            h('p', { style: styles.description }, '按机器人查找飞书对话，打开后可阅读原文。')),
           h('div', { style: styles.actions },
             this.renderBackToIm(),
             h('button', { type: 'button', className: 'im-channel-refresh', style: styles.button, onClick: this.reload, disabled: refreshing },

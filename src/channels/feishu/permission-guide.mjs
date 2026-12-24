@@ -9,9 +9,11 @@
  */
 
 import { SLASH_COMMAND_TENANT_SCOPES } from './slash-command-registry.mjs';
+import { APP_CONFIG_SCOPE } from './app-config.mjs';
 
 /** Tenant scopes needed for DM / group / topic / card / media / slash panel. */
 export const REQUIRED_TENANT_SCOPES = Object.freeze([
+  APP_CONFIG_SCOPE,
   'im:message.p2p_msg:readonly',
   'im:message.group_at_msg:readonly',
   'im:message.group_at_msg.include_bot:readonly',

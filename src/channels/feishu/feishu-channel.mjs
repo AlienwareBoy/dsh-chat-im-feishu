@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { webText } from './web-links.mjs';
 
 import { trackOutboundArtifactProviderPromise } from '../shared/semantic/artifact.mjs';
 import { createDeliveryReceipt } from '../shared/semantic/delivery.mjs';
@@ -193,6 +194,7 @@ function streamingCard(initialText) {
 }
 
 export class VerifiedFeishuChannel {
+  #domain;
   #client;
   #initialText;
   #cardOperationTimeoutMs;
@@ -201,12 +203,14 @@ export class VerifiedFeishuChannel {
 
   constructor({
     client,
+    domain,
     initialText,
     cardOperationTimeoutMs = CARD_OPERATION_TIMEOUT_MS,
     fileUploadTimeoutMs = MAX_OPERATION_TIMEOUT_MS,
     fileMessageTimeoutMs = MAX_OPERATION_TIMEOUT_MS,
   }) {
     this.#client = client;
+    this.#domain = domain;
     this.#cardOperationTimeoutMs = boundedOperationTimeout(cardOperationTimeoutMs, 'cardOperationTimeoutMs');
     this.#initialText = String(initialText ?? t(DEFAULT_INITIAL_TEXT)) || '…';
     this.#fileUploadTimeoutMs = boundedOperationTimeout(fileUploadTimeoutMs, 'fileUploadTimeoutMs');
@@ -609,7 +613,7 @@ export class VerifiedFeishuChannel {
     const response = await this.#cardOperation(() => this.#client.cardkit.v1.cardElement.content({
       path: { card_id: card.cardId, element_id: STREAM_ELEMENT_ID },
       data: {
-        content,
+        content:webText(content,this.#domain,true),
         sequence: ++card.sequence,
         uuid: `content_${card.cardId}_${card.sequence}`,
       },

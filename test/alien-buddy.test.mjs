@@ -7,6 +7,9 @@ import {
   alienBuddyCard, formatTaskDuration, resultRequester, resultDetailPages, resultSummary,
 } from '../src/channels/feishu/alien-buddy.mjs';
 import { FeishuResultStore, saveFeishuResult } from '../src/channels/feishu/result-store.mjs';
+import { localCardKnowledge } from '../plugin-src/host/bot-cli/card-knowledge.mjs';
+import { openStore } from '../plugin-src/host/bot-cli/store.mjs';
+import { team } from '../plugin-src/host/bot-cli/team.mjs';
 import { VerifiedFeishuChannel } from '../src/channels/feishu/feishu-channel.mjs';
 import { FeishuHarnessBridge } from '../src/channels/feishu/bridge.mjs';
 import { setImHostLanguage } from '../src/channels/shared/i18n.mjs';
@@ -20,13 +23,14 @@ const record = () => ({
   id: 'round-1', key: 'p2p:oc_chat', chatId: 'oc_chat', sessionId: 'session-1',
   question: '第一轮的问题', answer: '第一轮的结论\n\n**来源**\n原始来源',
   summary: '第一轮的结论', messages: [{ messageId: 'om_result' }], detailPage: 0,
+  recipient:{id:'ou_owner',type:'user'},
 });
 function buttons(card) {
   return card.body.elements.flatMap((element) => element.columns ?? [])
     .flatMap((column) => column.elements).filter((element) => element.tag === 'button');
 }
 function footerMention(card) {
-  const row = card.body.elements.find((element) => element.tag === 'column_set');
+  const row = card.body.elements.at(-1);
   const left = row?.columns?.[0]?.elements?.[0];
   return left?.tag === 'markdown' ? left.content : '';
 }
@@ -47,11 +51,16 @@ test('requester is whoever @ the bot; answer at-tags never become the recipient'
     });
     assert.equal(buttons(card).length, 2);
     assert.match(footerMention(card), /@A/);
-    assert.equal(card.header?.text_tag_list?.[0]?.text?.content, '0:03:42');
+    const timer = card.body.elements[0].columns.at(-1).elements[0];
+    assert.deepEqual(timer, { tag: 'markdown', content: '3m', text_align: 'right' });
     assert.equal(JSON.stringify(card).includes('ou_b'), false);
   }
-  assert.equal(formatTaskDuration(0), '0:00:00');
-  assert.equal(formatTaskDuration(3661000), '1:01:01');
+  for (const [ms, expected] of [[0,'0s'],[18000,'18s'],[59999,'59s'],[60000,'1m'],
+    [3599999,'59m'],[3600000,'1h'],[3661000,'1h1m'],[7199999,'1h59m'],[7200000,'2h']]) assert.equal(formatTaskDuration(ms), expected);
+  const privateCard = alienBuddyCard({ ...record(), recipient: { type: 'user', id: 'ou_a', name: '' } });
+  assert.deepEqual(privateCard.body.elements.at(-1).columns[0].elements, [
+    { tag: 'person', user_id: 'ou_a', show_name: true, show_avatar: false },
+  ]);
   const card = alienBuddyCard(record());
   assert.deepEqual(buttons(card).map((button) => button.text.content), ['沉淀', '详情']);
   assert.equal(buttons(card).every((button) => button.type === 'text'), true);
@@ -71,7 +80,8 @@ test('streaming Alien Buddy cards keep stream_md; message cards reject invalid i
 test('long results stay compact and details preserve all pages of the original round', () => {
   const answer = Array.from({ length: 100 }, (_, index) => `段落 ${index}：${'说明'.repeat(50)}`).join('\n\n');
   const row = { ...record(), answer };
-  assert.ok(resultSummary(answer).length < 1100);
+  assert.equal(resultSummary(answer), answer);
+  assert.match(JSON.stringify(alienBuddyCard(row)), /段落 99/);
   const pages = resultDetailPages(row);
   assert.ok(pages.length > 1);
   assert.match(pages.at(-1), /段落 99/);
@@ -121,9 +131,9 @@ function bridgeFixture(store, saveResult) {
     },
   } } } };
   const bridge = new FeishuHarnessBridge({
-    client, channel: {}, harness: {}, state: { sessionFor: () => 'session-2' },
+    client, channel: {}, harness: {}, state: { sessionFor: () => 'session-2',hasSeen:()=>false,markSeen:async()=>{} },
     status: {}, allowedSenderOpenIds: new Set(['ou_owner']),
-    alienBuddy: { store, saveResult, iconKey: 'img_cat' }, logger: { warn() {} },
+    alienBuddy: { store, saveResult, summarize:async p=>p.includes('只保留决定')?'修订后的决定':'第一轮的结论', iconKey: 'img_cat' }, logger: { warn() {} },
   });
   return { bridge, patches, notices };
 }
@@ -152,7 +162,11 @@ test('two save clicks and a restarted bridge write once; unconfigured saving rem
   const fixture = bridgeFixture(store, saveResult);
   await fixture.bridge.onCardAction(callback('result:save:round-1', 'save-1'));
   await fixture.bridge.onCardAction(callback('result:save:round-1', 'save-2'));
-  await bridgeFixture(store, saveResult).bridge.onCardAction(callback('result:save:round-1', 'save-3'));
+  assert.equal(writes,0);
+  const confirm=callback('result:confirm:round-1:1','save-3');
+  confirm.context.open_message_id='om_notice';
+  await bridgeFixture(store, saveResult).bridge.onCardAction(confirm);
+  await fixture.bridge.onCardAction({...confirm,event_id:'duplicate'});
   assert.equal(writes, 1);
   assert.equal((await store.get('round-1')).saved.id, 'kb-1');
   await store.put(record());
@@ -160,6 +174,41 @@ test('two save clicks and a restarted bridge write once; unconfigured saving rem
   await missing.bridge.onCardAction(callback('result:save:round-1', 'save-4'));
   assert.equal((await store.get('round-1')).saved, undefined);
   assert.match(JSON.stringify(missing.notices), /未配置知识库/);
+});
+
+test('reply revises the draft; stale confirmation cannot write the previous version',async()=>{
+  const store=new FeishuResultStore();await store.put(record());const writes=[];
+  const {bridge}=bridgeFixture(store,async p=>{writes.push(p.conclusion);return {id:'verified',verified:true};});
+  await bridge.onCardAction(callback('result:save:round-1','prepare'));
+  await bridge.accept({sender:{sender_type:'user',sender_id:{open_id:'ou_owner'}},message:{chat_type:'p2p',chat_id:'oc_chat',
+    message_id:'om_edit',parent_id:'om_notice',message_type:'text',content:JSON.stringify({text:'只保留决定'})}});
+  const confirm=n=>{const e=callback('result:confirm:round-1:'+n,'confirm'+n);e.context.open_message_id='om_notice';return bridge.onCardAction(e);};
+  await confirm(1);assert.equal(writes.length,0);await confirm(2);assert.deepEqual(writes,['修订后的决定']);
+});
+
+test('card click survives restart, CLI reads the same private knowledge, retry cannot duplicate it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-knowledge-'));
+  const store = new FeishuResultStore(join(dir, 'results.json'));
+  await store.put(record());
+  const adapter = localCardKnowledge(dir, 'bot-1');
+  const fixture = bridgeFixture(store, adapter);
+  await fixture.bridge.onCardAction(callback('result:save:round-1', 'first'));
+  const confirm=callback('result:confirm:round-1:1','confirmed');confirm.context.open_message_id='om_notice';
+  await fixture.bridge.onCardAction(confirm);
+  const saved = await new FeishuResultStore(join(dir, 'results.json')).get('round-1');
+  assert.ok(saved.saved?.id);
+  // Simulate a crash between committing knowledge and recording the card receipt.
+  const replay = await saveFeishuResult(record(), localCardKnowledge(dir, 'bot-1'), { actor: 'ou_owner' });
+  assert.equal(replay.saved.id, saved.saved.id);
+  const db = openStore(dir);
+  try {
+    const list = actorId => team('knowledge', { action: 'list' },
+      { route: { info: { botId: 'bot-1', actorId } }, sessionId: record().sessionId }, { store: () => db });
+    assert.equal(list('ou_owner').length, 1);
+    assert.deepEqual(list('ou_owner')[0].source.messageIds, ['om_result']);
+    assert.equal(list('ou_owner')[0].conclusion, record().summary);
+    assert.deepEqual(list('ou_other'), []);
+  } finally { db.close(); }
 });
 
 test('CardKit closes streaming before installing result actions and retains increasing sequences', async () => {
@@ -248,11 +297,10 @@ for (const type of ['bot', 'user']) {
     assert.match(JSON.parse(nativeMentions()[0].content).text, /任务已完成/);
     const resultMessageId = `om_sent_${sends.findIndex((send) => send.msg_type === 'interactive') + 1}`;
     const resultCard = JSON.parse(sends.find((send) => send.msg_type === 'interactive').content);
-    assert.equal(resultCard.header?.icon?.tag, 'custom_icon');
-    assert.equal(resultCard.header?.icon?.img_key, 'img_cat');
-    assert.equal(resultCard.header?.title?.content, 'Alien Buddy');
-    // First paint may use open_id; verified name lands on the follow-up patch.
-    assert.match(footerMention(resultCard), /@ou_peer/);
+    const title = resultCard.body.elements[0].columns[0].elements[0];
+    assert.deepEqual(title.icon, { tag: 'custom_icon', img_key: 'img_cat' });
+    assert.equal(title.content, '<font color="purple">**Alien Buddy**</font>');
+    assert.equal(footerMention(resultCard).includes('@ou_'), false);
     assert.equal(patches.length >= 1, true);
     assert.match(footerMention(patches.at(-1)), /@Peer/);
     assert.equal(JSON.stringify(resultCard).includes('ou_other'), false);
@@ -262,7 +310,7 @@ for (const type of ['bot', 'user']) {
     assert.equal(row.recipient.id, requesterId);
     assert.equal(row.recipient.type, type);
     assert.ok(Number.isFinite(row.durationMs));
-    assert.equal(resultCard.header?.text_tag_list?.[0]?.text?.content, formatTaskDuration(row.durationMs));
+    assert.equal(resultCard.body.elements[0].columns.at(-1).elements[0].content, formatTaskDuration(row.durationMs));
     const action = callback(`result:details:${route.resultId}`, 'detail-after-notice');
     action.context.open_message_id = resultMessageId;
     await bridge.onCardAction(action);

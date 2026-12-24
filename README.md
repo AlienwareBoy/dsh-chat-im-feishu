@@ -9,7 +9,7 @@
 **把本机 DeepSeek Harness / Cursor 接到飞书群与私聊**  
 一个设置页管理多个飞书机器人；话题里看过程卡，结果用 Alien Buddy 卡片落地。
 
-[English](README.en.md) · 包名 `@alien/dsh-im-feishu` · 当前版本 `1.0.0`
+[English](README.en.md) · 包名 `@alien/dsh-im-feishu` · 当前版本 `1.2.7` · [alien-bot-cli 与函数索引](docs/bot-cli.md) · [实现导航](lib/README.md)
 
 </div>
 
@@ -143,7 +143,7 @@ lark-cli auth login --help
 
 ```bash
 # Desktop：安装本地包后完全退出再开 Harness
-dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.0.0.tgz
+dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.2.7.tgz
 ```
 
 1. 打开 **设置 → 飞书机器人**  

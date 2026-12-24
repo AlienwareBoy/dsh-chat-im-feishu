@@ -1,0 +1,173 @@
+:root {
+  color-scheme:light dark;
+  --paper:#faf9f6;
+  --ink:#232321;
+  --muted:#605f59;
+  --rule:#d9d7d0;
+  --accent:#53419d;
+  --bubble:#eeebfa;
+  --panel:#efeee9}
+@media(prefers-color-scheme:dark) {
+  :root {
+  --paper:#191a1d;
+  --ink:#eeede9;
+  --muted:#b8b6af;
+  --rule:#3e4046;
+  --accent:#c0afff;
+  --bubble:#302c42;
+  --panel:#27282d}
+}
+* {
+  box-sizing:border-box}
+body {
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main {
+  max-width:860px;
+  margin:auto;
+  padding:0 clamp(15px,4vw,44px) 44px}
+.mast {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  border-bottom:1px solid var(--rule);
+  height:58px;
+  font:700 21px Georgia,serif}
+.mark {
+  display:grid;
+  place-items:center;
+  background:var(--accent);
+  color:var(--paper);
+  border-radius:8px;
+  width:30px;
+  height:30px;
+  font:700 16px monospace}
+.eyebrow,.meta {
+  color:var(--muted);
+  font-size:12px}
+.intro {
+  padding:22px 0 16px}
+h1 {
+  font-size:clamp(21px,4.5vw,32px);
+  line-height:1.3;
+  letter-spacing:-.03em;
+  margin:5px 0;
+  overflow-wrap:anywhere}
+section {
+  border-top:1px solid var(--rule);
+  padding:18px 0 22px;
+  scroll-margin:12px}
+section:target>.meta {
+  color:var(--accent);
+  font-weight:650}
+.speaker {
+  font:600 12px/1.5 -apple-system,sans-serif;
+  color:var(--accent);
+  margin:0 0 5px}
+.user {
+  max-width:84%;
+  margin:12px 0 20px auto;
+  width:fit-content;
+  padding:10px 15px;
+  background:var(--bubble);
+  border-radius:16px 16px 4px 16px}
+.answer {
+  max-width:96%;
+  margin-right:auto}
+.answer>.speaker:before {
+  content:"✧ ";
+  font-size:16px}
+.md {
+  overflow-wrap:anywhere;
+  min-width:0}
+.md>:first-child {
+  margin-top:0}
+.md>:last-child {
+  margin-bottom:0}
+.md p {
+  margin:.65em 0}
+.md h1,.md h2,.md h3 {
+  font-weight:680;
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:1.3em 0 .45em}
+.md h1 {
+  font-size:1.6em}
+.md h2 {
+  font-size:1.35em}
+.md h3 {
+  font-size:1.12em}
+.md ul,.md ol {
+  padding-left:1.6em}
+.md li+li {
+  margin-top:.24em}
+.md blockquote {
+  margin:1em 0;
+  padding-left:1em;
+  border-left:3px solid var(--accent);
+  color:var(--muted)}
+.md hr {
+  border:0;
+  border-top:1px solid var(--rule)}
+a {
+  color:var(--accent);
+  text-underline-offset:3px}
+a:focus-visible,[tabindex]:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:3px}
+code,pre {
+  font-family:ui-monospace,Menlo,monospace}
+code {
+  background:var(--panel);
+  padding:.12em .3em;
+  border-radius:3px;
+  font-size:.91em}
+pre {
+  background:var(--panel);
+  border:1px solid var(--rule);
+  border-radius:8px;
+  padding:14px;
+  overflow-x:auto;
+  line-height:1.5}
+pre code {
+  padding:0;
+  white-space:pre;
+  overflow-wrap:normal}
+.table-scroll {
+  overflow:auto}
+table {
+  border-collapse:collapse;
+  width:100%;
+  font-size:.93em}
+th,td {
+  padding:7px 11px;
+  border:1px solid var(--rule);
+  text-align:start}
+th {
+  background:var(--panel)}
+.doc {
+  padding-top:16px;
+  border-top:1px solid var(--rule)}
+.back {
+  display:inline-block;
+  margin:16px 0 0}
+.status {
+  padding:24px 0}
+:root{--paper:#faf9f2;--ink:#192522;--muted:#53625a;--rule:#d3dacf;--accent:#365e46;--bubble:#e7efde;--panel:#edf0e7}
+@media(prefers-color-scheme:dark){:root{--paper:#1b2525;--ink:#eff3e9;--muted:#b3c2b7;--rule:#3b4b46;--accent:#bcdfa9;--bubble:#304338;--panel:#273631}}
+body{background-color:#16292c;background-image:radial-gradient(at 95% 0,#3d5b52,transparent 49%),radial-gradient(#54706a 1px,transparent 1px);background-size:auto,24px 24px}
+main{min-height:calc(100vh - 88px);margin:20px auto 0;background:var(--paper);border-radius:16px 16px 0 0}
+.intro{margin:0 calc(-1 * clamp(15px,4vw,44px));padding:24px clamp(15px,4vw,44px);border-radius:16px 16px 0 0;background:#23403d;background-image:radial-gradient(ellipse at top right,#40604c,transparent 58%);color:#f4f7ea}
+.intro .eyebrow,.intro .back{color:#c6e5b3}.intro h1{margin-top:7px}.intro .back{margin-top:6px}
+section{scroll-margin-top:72px}.doc{border-top:0}
+@media(max-width:900px){main{margin:0 auto;border-radius:0}.intro{border-radius:0}}
+@media(max-width:440px) {
+  .user {
+  max-width:92%}
+.answer {
+  max-width:100%}
+.intro {
+  padding-top:16px}
+}

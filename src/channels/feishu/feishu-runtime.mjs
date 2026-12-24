@@ -1,5 +1,6 @@
 import { createConnectionDiagnostics, atConnectionStage } from '../shared/connection-error.mjs';
 import { readExternalHistory } from './history-reader.mjs';
+import { webText } from './web-links.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { FeishuHarnessBridge } from './bridge.mjs';
@@ -432,6 +433,7 @@ export class FeishuRuntime {
         };
       }
       const channel = new VerifiedFeishuChannel({
+        domain:this.#domain,
         client,
         initialText: t('已连接 DeepSeek Harness，正在思考…'),
       });
@@ -824,6 +826,7 @@ export class FeishuRuntime {
     signal?.throwIfAborted();
     // Use the same native Markdown element as chat, without opening a stream
     // or retrying as plain text after a possibly accepted delivery.
+    text=webText(text,this.#domain,format==='markdown');
     const content = format === 'markdown'
       ? { schema: '2.0', body: { elements: [{ tag: 'markdown', content: text }] } }
       : { text };
@@ -887,7 +890,7 @@ export class FeishuRuntime {
     try {
       response = await client.im.v1.message.reply({
         path: { message_id: route.messageId },
-        data: { msg_type: 'text', content: JSON.stringify({ text }), reply_in_thread: Boolean(route.threadId) },
+        data: { msg_type: 'text', content: JSON.stringify({ text:webText(text,this.#domain) }), reply_in_thread: Boolean(route.threadId) },
       });
     } catch (cause) {
       // The request may have reached Lark. Do not turn an ambiguous result into

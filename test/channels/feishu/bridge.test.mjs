@@ -9031,7 +9031,7 @@ test('mentionTopicReply opens no topic for a group question denied by the access
   assert.equal(topics.size, 0, 'a denied group question must not register a managed topic');
 });
 
-function topicTurnFixture() {
+function topicTurnFixture({uniqueSessions=false}={}) {
   const sessions = new Map();
   const topics = new Map();
   const seen = new Set();
@@ -9064,7 +9064,7 @@ function topicTurnFixture() {
   const harness = {
     ensureRunning: async () => true,
     sessionExists: async () => true,
-    createSession: async () => 'session-topic',
+    createSession: async () => uniqueSessions?'session-topic-'+sessions.size:'session-topic',
     ask: async (sessionId, text) => {
       asked.push({ sessionId, text });
       return `回答：${text}`;
@@ -9103,14 +9103,22 @@ function directChatMentionEvent(messageId, text, extra = {}) {
   });
 }
 
-test('a direct-chat mention opens its own session while the main window keeps the shared one', async () => {
+test('direct topic root and follow-up share a Harness session, another unmentioned root gets its own',async()=>{
+  const {bridge,asked,sessions}=topicTurnFixture({uniqueSessions:true});
+  await bridge.accept(event('om_arch','架构是怎样的'));await bridge.waitForIdle();
+  await bridge.accept(event('om_follow','有架构图吗',{thread_id:'omt-auto-1',root_id:'om_arch'}));await bridge.waitForIdle();
+  await bridge.accept(event('om_thanks','谢谢你'));await bridge.waitForIdle();
+  assert.equal(asked.length,3);assert.equal(sessions.size,2);
+  assert.equal(asked[0].sessionId,asked[1].sessionId);assert.notEqual(asked[0].sessionId,asked[2].sessionId);
+});
+test('a direct-chat mention opens its own session alongside unmentioned topic roots', async () => {
   const { bridge, topics, sessions, replies, asked } = topicTurnFixture();
 
-  // Main window: no mention, so the shared direct-chat session.
+  // Topic mode: direct-chat roots do not require a mention.
   await bridge.accept(event('om-p2p-plain', '普通提问'));
   await bridge.waitForIdle();
-  assert.deepEqual([...sessions.keys()], ['p2p:ou_user']);
-  assert.notEqual(replies[0].data.reply_in_thread, true);
+  assert.deepEqual([...sessions.keys()], ['p2p:ou_user:managed:om-p2p-plain']);
+  assert.equal(replies[0].data.reply_in_thread, true);
 
   // Mentioned question: a managed topic rooted at that message, and a session
   // of its own so the topic's context does not mix with the main window's.

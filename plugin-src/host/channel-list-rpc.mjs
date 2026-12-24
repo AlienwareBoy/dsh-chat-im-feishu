@@ -45,7 +45,7 @@ async function readState(path, botId) {
   return sessionRows(raw).map(row => ({ ...row, botId }));
 }
 
-async function feishuLegacyBotIds(integrationRoot, warnings) {
+async function feishuLegacyBotIds(integrationRoot, warnings,names) {
   let config;
   try {
     config = await readJson(join(integrationRoot, 'config.json'));
@@ -63,6 +63,7 @@ async function feishuLegacyBotIds(integrationRoot, warnings) {
     if (!bot || typeof bot !== 'object' || Array.isArray(bot)) continue;
     // PluginConfigStore normalizes these fields with trim before selecting state.
     const id = typeof bot.id === 'string' ? bot.id.trim() : '';
+    if(id && typeof bot.botName==='string' && bot.botName.trim())names.set(id,bot.botName.trim());
     const secretRef = typeof bot.secretRef === 'string' ? bot.secretRef.trim() : '';
     const legacy = version2
       ? secretRef === LEGACY_FEISHU_SECRET_REF
@@ -92,8 +93,9 @@ export async function buildList(config = {}) {
     if (!integration.isDirectory() || integration.name !== 'dsh-feishu') continue;
     const channel = integration.name.slice('dsh-'.length);
     const integrationRoot = join(integrationsRoot, integration.name);
+    const names=new Map();
     const legacyBotIds = new Set(channel === 'feishu'
-      ? await feishuLegacyBotIds(integrationRoot, warnings)
+      ? await feishuLegacyBotIds(integrationRoot, warnings,names)
       : []);
 
     const collectState = async (statePath, botId, warningKey) => {
@@ -109,7 +111,7 @@ export async function buildList(config = {}) {
       }
       if (rows.length === 0) return;
       const group = byChannel.get(channel) ?? { channel, sessions: [] };
-      group.sessions.push(...rows);
+      group.sessions.push(...rows.map(row=>names.has(botId)?{...row,botName:names.get(botId)}:row));
       byChannel.set(channel, group);
     };
 

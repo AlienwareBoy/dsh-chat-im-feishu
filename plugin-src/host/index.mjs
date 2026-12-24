@@ -19,6 +19,7 @@ import { installSessionTitlePrefix } from './session-title-prefix.mjs';
 import { installUpdateRpc } from './update-rpc.mjs';
 import { installChannelListRpc } from './channel-list-rpc.mjs';
 import { rootScope } from './root-scope.mjs';
+import { installBotCli } from './bot-cli/install.mjs';
 
 export const name = 'alien-dsh-im-feishu-host';
 export const inject = [
@@ -29,6 +30,7 @@ export const inject = [
 
 function channelConfig(config, name, deliveryService) {
   const channel = {
+    ...(config.botCli?.knowledgeTeams ? { knowledgeTeams: config.botCli.knowledgeTeams } : {}),
     ...(config.dshHome ? { dshHome: config.dshHome } : {}),
     ...(config.groupByAgentPreset === undefined ? {} : { groupByAgentPreset: config.groupByAgentPreset }),
     ...config[name],
@@ -127,6 +129,9 @@ export function createImHostPlugin(internals = {}) {
           createTarget: (botId, target) => deliveryService.createTarget(botId, target),
           listBots: () => deliveryService.listBots(),
         }));
+      }
+      if (typeof ctx.inject === 'function') {
+        ctx.inject(['shellEnv', 'sessionController'], cliCtx => installBotCli(cliCtx,config));
       }
       const activate = async (readyCtx) => {
         await activateChannels(readyCtx, config, deliveryService);
