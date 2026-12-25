@@ -52,6 +52,9 @@ export async function openBroker(services = {}) {
       : {};
   }
   const server = http.createServer(async (req, res) => {
+    if (req.url === '/v1/bot-connect' && services.createManagement) {
+      await services.createManagement.handle(req, res); return;
+    }
     const write = (status, value) => {
       const data = JSON.stringify(value);
       if (Buffer.byteLength(data) > MAX) fail('OUTPUT_TOO_LARGE');
@@ -100,6 +103,9 @@ export async function openBroker(services = {}) {
       const canUse = (command) =>
         Object.hasOwn(hostStrategies, catalog[command].domain) &&
         !denied.has(command) &&
+        (!command.startsWith('repo-admin-') || services.repositories?.canAdmin?.(item)===true) &&
+        (catalog[command].domain !== 'repositories' || services.repositories?.supports?.(command)!==false) &&
+        (catalog[command].domain !== 'repositories' || (Boolean(services.repositories) && item.route.repositoryIdentity?.direct === true)) &&
         (catalog[command].domain !== 'events' ||
           Boolean(services.origin?.())) &&
         (command !== 'gateway-url' ||
@@ -112,6 +118,7 @@ export async function openBroker(services = {}) {
           ].includes(command)) &&
         (catalog[command].domain !== 'timers' ||
           Boolean(services.schedule?.()));
+      if (domain === 'repositories' && canWrite && item.route.repositoryIdentity?.direct && !services.repositories) fail('REPO_READER_NOT_CONFIGURED');
       if (!canUse(name)) fail('COMMAND_NOT_ALLOWED');
       const out = await hostStrategies[domain]({
         name,
@@ -139,7 +146,9 @@ export async function openBroker(services = {}) {
       server.once('error', no);
       server.listen(socket, yes);
     });
+    await services.createManagement?.publish(socket);
   } catch (e) {
+    server.close();
     await rm(directory, { recursive: true, force: true });
     throw e;
   }

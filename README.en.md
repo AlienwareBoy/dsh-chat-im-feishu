@@ -9,7 +9,7 @@
 **Connect local DeepSeek Harness / Cursor to Feishu DMs and groups**  
 One settings page for many Feishu bots; light process cards in topics; Alien Buddy result cards when work finishes.
 
-[简体中文](README.md) · Package `@alien/dsh-im-feishu` · Version `1.2.7` · [alien-bot-cli reference](docs/bot-cli.md)
+[简体中文](README.md) · Package `@alien/dsh-im-feishu` · Version `1.2.14` · [alien-bot-cli reference](docs/bot-cli.md)
 
 </div>
 
@@ -75,7 +75,7 @@ See also [Reply message](https://open.feishu.cn/document/server-docs/im-v1/messa
 
 ## Completing permissions (do this at setup)
 
-Scan-to-create requests the needed tenant scopes plus event `im.message.receive_v1` and card callback `card.action.trigger`, but the tenant usually still needs you to authorize, create a version, and publish. Manual AppId/Secret **cannot** grant tenant permissions for you.
+Connect bot (or `alien-bot-cli bot-connect`) opens the official page for creating or selecting an existing app. Check whether changing its event callback would affect another system. The flow requests the needed tenant scopes plus event `im.message.receive_v1` and card callback `card.action.trigger`, but the tenant usually still needs you to authorize, create a version, and publish. Manual AppId/Secret **cannot** grant tenant permissions for you.
 
 1. Click **Complete permissions** → browser opens `https://open.feishu.cn/app/{appId}/auth` (Lark: `open.larksuite.com`).  
 2. **Permissions → batch import** the scopes JSON from the plugin.  
@@ -105,7 +105,7 @@ Same Feishu app can back both the IM bot and CLI calls; **never commit App Secre
 ## Quick start
 
 ```bash
-dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.2.7.tgz
+dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.2.14.tgz
 ```
 
 Then: connect bot → **Complete permissions** → set Harness repo / engine → `@` in Feishu.  

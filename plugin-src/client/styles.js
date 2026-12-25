@@ -1,4 +1,5 @@
 import {stationTheme} from './station-theme.js';
+import { botListStyle } from './channels/feishu/bot-list-style.js';
 export const IM_STYLE_ID = 'alien-dsh-im-feishu-settings';
 
 const CSS = String.raw`
@@ -953,7 +954,7 @@ export function installImStyles() {
   const style = document.createElement('style');
   style.dataset.plugin = '@alien/dsh-im-feishu';
   style.dataset.pluginCss = IM_STYLE_ID;
-  style.textContent = CSS+stationTheme;
+  style.textContent = CSS + stationTheme + botListStyle;
   document.head.appendChild(style);
   return () => style.remove();
 }

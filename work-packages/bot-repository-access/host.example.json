@@ -1,0 +1,27 @@
+{
+  "botCli": {
+    "repositoryReader": {
+      "socket": "/run/dsh-reader/reader.sock",
+      "workerUid": 995,
+      "bots": {
+        "bot_EXAMPLE": {
+          "appId": "cli_EXAMPLE",
+          "agent": "example-agent",
+          "actors": [
+            "ou_EXAMPLE"
+          ],
+          "credentialRef": "DSH_REPO_READER_EXAMPLE"
+        }
+      },
+      "supervisor": {
+        "botId": "bot_CONTROL",
+        "appId": "cli_CONTROL",
+        "agent": "control",
+        "actors": [
+          "ou_CONTROL_OPERATOR"
+        ],
+        "credentialRef": "DSH_REPO_READER_CONTROL"
+      }
+    }
+  }
+}

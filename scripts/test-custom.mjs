@@ -15,6 +15,7 @@ const crossChannelImports = new Set([
   'i18n-coverage.test.mjs',
 ]);
 const files = ['test/alien-session-view.test.mjs','test/alien-buddy.test.mjs', 'test/bot-cli.test.mjs',
+  'test/bot-repositories.test.mjs', 'test/bot-repository-ui.test.mjs','test/bot-repository-account.test.mjs',
   ...readdirSync('test/channels/feishu').filter((name) => name.endsWith('.test.mjs'))
     .map((name) => `test/channels/feishu/${name}`),
   ...readdirSync('test/channels/shared').filter((name) => name.endsWith('.test.mjs')

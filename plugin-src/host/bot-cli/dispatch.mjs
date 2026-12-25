@@ -5,6 +5,7 @@ import { manageEvent } from './events.mjs';
 import { ownerOf } from './store.mjs';
 
 export const hostStrategies = Object.freeze({
+  repositories: ({ name,args,item,services,signal }) => services.repositories(name,args,item,signal),
   context: ({ name, args, item, services, signal, allowed }) =>
     name === 'turn-enqueue'
       ? services.enqueue(item.sessionId, args.text, signal)

@@ -1,0 +1,42 @@
+{
+  "hostUid": 501,
+  "cacheRoot": "/srv/dsh-reader/cache",
+  "socket": "/run/dsh-reader/reader.sock",
+  "repositories": {
+    "group/repo": {
+      "url": "https://git.example.org/group/repo.git",
+      "branch": "main"
+    }
+  },
+  "bots": {
+    "bot_EXAMPLE": {
+      "appId": "cli_EXAMPLE",
+      "agent": "example-agent",
+      "actors": [
+        "ou_EXAMPLE"
+      ],
+      "tokenEnv": "READ_SERVICE_BOT_EXAMPLE",
+      "repositories": {
+        "group/repo": {
+          "username": "bot-readonly",
+          "tokenEnv": "GIT_READ_BOT_EXAMPLE"
+        }
+      }
+    }
+  },
+  "supervisor": {
+    "botId": "bot_CONTROL",
+    "appId": "cli_CONTROL",
+    "agent": "control",
+    "actors": [
+      "ou_CONTROL_OPERATOR"
+    ],
+    "tokenEnv": "READ_SERVICE_CONTROL_ONLY",
+    "repositories": {
+      "group/repo": {
+        "username": "control-readonly",
+        "tokenEnv": "GIT_READ_CONTROL_ONLY"
+      }
+    }
+  }
+}

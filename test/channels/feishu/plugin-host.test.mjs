@@ -536,7 +536,7 @@ test('RPC dispatch matches every endpoint in client/api.js', async () => {
   );
   assert.equal(begun.ok, true);
   assert.equal(begun.value.attemptId, '7');
-  assert.match(begun.value.qrCodeDataUrl, /^data:image\/png;base64,/);
+  assert.equal(begun.value.qrCodeDataUrl, undefined);
 
   const polled = await fx.registration.handler(
     FEISHU_ENDPOINTS.pollProvisioning,
@@ -958,7 +958,7 @@ test('provision.begin waits through starting until onQRCodeReady is observable',
   assert.equal(begun.ok, true);
   assert.equal(begun.value.attemptId, '3');
   assert.equal(begun.value.verificationUrl, 'https://accounts.feishu.cn/async-qr');
-  assert.match(begun.value.qrCodeDataUrl, /^data:image\/png;base64,/);
+  assert.equal(begun.value.qrCodeDataUrl, undefined);
 });
 
 test('cancelling during credential activation tears down the eventual runtime', async () => {
@@ -985,7 +985,7 @@ test('cancelling during credential activation tears down the eventual runtime', 
   assert.deepEqual(calls, ['disconnect']);
 });
 
-test('status returns qrCodeDataUrl while dropping all credential-shaped fields', async () => {
+test('creation status returns only the official link and drops credential-shaped fields', async () => {
   const secret = 'sdk-super-secret-value';
   const controller = {
     status: async () => status({
@@ -1016,7 +1016,7 @@ test('status returns qrCodeDataUrl while dropping all credential-shaped fields',
   assert.equal(result.ok, true);
   assert.equal(result.value.state, 'provisioning');
   assert.equal(result.value.provisioning.verificationUrl, 'https://accounts.feishu.cn/device');
-  assert.match(result.value.provisioning.qrCodeDataUrl, /^data:image\/png;base64,/);
+  assert.equal(result.value.provisioning.qrCodeDataUrl, undefined);
   assert.doesNotMatch(JSON.stringify(result), /sdk-super-secret-value|client_secret|credentials|token/);
 });
 
@@ -1080,7 +1080,7 @@ test('multi-bot RPC operations require a botId and never expose host-only fields
       ownerOpenIds: ['ou_private'],
       bot: {
         name: '安全机器人',
-        appId: 'cli_raw_private',
+        appId: 'cli_public_app',
         appIdMasked: 'cli_safe••••1234',
         domain: 'feishu',
       },
@@ -1111,7 +1111,11 @@ test('multi-bot RPC operations require a botId and never expose host-only fields
   ]) {
     const result = await fx.registration.handler(endpoint, payload, signal());
     assert.equal(result.ok, true);
-    assert.doesNotMatch(JSON.stringify(result), /DSH_FEISHU_APP_SECRET|ou_private|cli_raw_private|private-token/);
+    assert.doesNotMatch(JSON.stringify(result), /DSH_FEISHU_APP_SECRET|ou_private|private-token/);
+    for (const row of result.value.bots) {
+      assert.equal(row.bot.appId, 'cli_public_app');
+      assert.equal(row.bot.permissionGuide.authUrl, 'https://open.feishu.cn/app/cli_public_app/auth');
+    }
     if (endpoint === FEISHU_MULTI_ENDPOINTS.reconnectBot) {
       assert.deepEqual(result.value.testMessage, { sent: true });
     }

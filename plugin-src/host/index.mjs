@@ -20,6 +20,8 @@ import { installUpdateRpc } from './update-rpc.mjs';
 import { installChannelListRpc } from './channel-list-rpc.mjs';
 import { rootScope } from './root-scope.mjs';
 import { installBotCli } from './bot-cli/install.mjs';
+import { desktopRepositorySettings } from './bot-cli/repo-detection.mjs';
+import { profileKnowledgeDir } from './bot-cli/store.mjs';
 
 export const name = 'alien-dsh-im-feishu-host';
 export const inject = [
@@ -130,11 +132,12 @@ export function createImHostPlugin(internals = {}) {
           listBots: () => deliveryService.listBots(),
         }));
       }
+      const registration = { current: null };
       if (typeof ctx.inject === 'function') {
-        ctx.inject(['shellEnv', 'sessionController'], cliCtx => installBotCli(cliCtx,config));
+        ctx.inject(['shellEnv', 'sessionController'], cliCtx => installBotCli(cliCtx, config, () => registration.current, id => registration.repositoryLookup?.(id), registration));
       }
       const activate = async (readyCtx) => {
-        await activateChannels(readyCtx, config, deliveryService);
+        await activateChannels(readyCtx, config, deliveryService, registration);
       };
       if (typeof ctx?.inject === 'function') {
         await ctx.inject(
@@ -153,7 +156,7 @@ export function createImHostPlugin(internals = {}) {
     },
   });
 
-  async function activateChannels(ctx, config, deliveryService) {
+  async function activateChannels(ctx, config, deliveryService, registration) {
     // Bind the bot message language before any channel connects, so the first
     // command menu a platform stores is already in the interface language.
     const hostLanguage = startHostLanguage(ctx, config);
@@ -228,7 +231,15 @@ export function createImHostPlugin(internals = {}) {
     // Start them together so a slow channel cannot leave later routes absent.
     await Promise.all(channels.map(async ([channel, start]) => {
       try {
-        await start(ctx, channelConfig(config, channel, deliveryService));
+        const options = channelConfig(config, channel, deliveryService);
+        if (channel === 'feishu') {
+          options.registrationManagement = registration;
+          options.rpcOptions = {...options.rpcOptions,repositorySettings:desktopRepositorySettings({
+            lookup:id=>registration.repositoryLookup?.(id),dir:profileKnowledgeDir(ctx,config),
+            gitlabOrigin:config.botCli?.repositoryDiscovery?.gitlabOrigin ?? config.botCli?.gitlab?.origin
+          })};
+        }
+        await start(ctx, options);
       } catch (error) {
         failures.push(error);
         logger.error?.(`[dsh-im] failed to activate ${channel}; continuing with the remaining channels`, error);

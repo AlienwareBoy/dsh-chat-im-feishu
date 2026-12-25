@@ -34,6 +34,10 @@ for (const name of Object.keys(manifest.bin)) {
 }
 assert.ok(archive.files.some((file) => file.path === 'lib/index.js'));
 assert.ok(archive.files.some((file) => file.path === 'lib/client.js'));
+assert.ok(archive.files.some((file) => file.path === 'repo-reader/check-access.py'));
+for(const path of ['repo-reader/platform_ops.py','repo-reader/platform_worker.py','cli/repo-commands.mjs']){
+  assert.ok(archive.files.some(file=>file.path===path),'Missing repository command component: '+path);
+}
 assert.equal(manifest.icon, './assets/alien-buddy-app.png');
 for (const [path, size] of [['assets/alien-buddy-card.png', 96], ['assets/alien-buddy-app.png', 240]]) {
   assert.ok(archive.files.some((file) => file.path === path), `Missing packaged icon: ${path}`);

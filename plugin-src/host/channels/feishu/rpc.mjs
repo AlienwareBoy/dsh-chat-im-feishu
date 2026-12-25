@@ -82,12 +82,8 @@ const TARGETED_APP_UPDATE_OPERATIONS = new Set([
   CALLBACK_REPAIR_OPERATION,
   GROUP_MESSAGE_PERMISSION_OPERATION,
 ]);
-const OFFICIAL_REGISTRATION_HOSTS = new Set([
-  'accounts.feishu.cn',
-  'accounts.larksuite.com',
-  'open.feishu.cn',
-  'open.larksuite.com',
-]);
+import { officialLink } from '../../../../cli/hooks/official-link.mjs';
+
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SAFE_FEISHU_APP_ID = /^cli_[A-Za-z0-9_-]+$/;
 
@@ -188,14 +184,10 @@ function publicRegistration(registration) {
 }
 
 function safeRegistrationUrl(value, operation, expectedHost) {
-  if (typeof value !== 'string' || value.length === 0) return undefined;
+  const href = officialLink(value);
+  if (!href) return undefined;
   try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:'
-      || !OFFICIAL_REGISTRATION_HOSTS.has(url.hostname)
-      || url.port
-      || url.username
-      || url.password) return undefined;
+    const url = new URL(href);
     if (TARGETED_APP_UPDATE_OPERATIONS.has(operation)) {
       const clientIds = url.searchParams.getAll('clientID');
       const transportKinds = url.searchParams.getAll('tp');
@@ -299,15 +291,14 @@ async function publicProvisioning(registration, encodeQr, expectedHost) {
     return {
       ...projection,
       verificationUrl,
-      qrCodeDataUrl: await encodeQr(verificationUrl),
+      ...(registration.operation === 'provision' ? {} : { qrCodeDataUrl: await encodeQr(verificationUrl) }),
     };
   }
   // RegistrationManager deliberately removes the device URL as soon as the
   // remote update is committed. Keep only the opaque attempt identity so a
   // browser reload can resume polling the non-cancellable verification phase.
   if (registration.state === 'saving'
-    && TARGETED_APP_UPDATE_OPERATIONS.has(registration.operation)
-    && registration.botId) {
+    && (registration.operation === 'provision' || registration.botId)) {
     return { ...projection, submitted: true };
   }
   return undefined;
@@ -375,6 +366,7 @@ export async function toPublicFeishuStatus(status, { encodeQr = qrCodeDataUrl } 
   const bots = Array.isArray(source.bots)
     ? source.bots.map(publicBotEntry).filter(Boolean)
     : [];
+
   const snapshot = {
     schemaVersion: source.schemaVersion === 2 ? 2 : 1,
     revision: Number.isSafeInteger(source.revision) && source.revision >= 0 ? source.revision : 0,
@@ -410,6 +402,18 @@ function internalFailure() {
 }
 
 function validPayload(endpoint, payload) {
+  if ([FEISHU_ENDPOINTS.repositoryOptions,FEISHU_ENDPOINTS.repositoryPage,FEISHU_ENDPOINTS.repositorySet,FEISHU_ENDPOINTS.repositoryBranches].includes(endpoint)) {
+    const short=(s,max)=>typeof s==='string' && s.length>0 && s.length<=max;
+    const set=endpoint===FEISHU_ENDPOINTS.repositorySet, branches=endpoint===FEISHU_ENDPOINTS.repositoryBranches;
+    const page=endpoint===FEISHU_ENDPOINTS.repositoryPage;
+    const keys=set?['botId','choices','revision','snapshot']:branches?['botId','key','snapshot']:page?['botId','page','snapshot']:['botId','refresh'];
+    return hasOnlyKeys(payload,new Set(keys)) && safeOpaqueId(payload.botId) &&
+      (payload.refresh===undefined||payload.refresh===true) && (!page || (Number.isInteger(payload.page)&&payload.page>=2&&payload.page<=10000)) &&
+      (!(set||branches||page) || short(payload.snapshot,64)) && (!branches || short(payload.key,1100)) &&
+      (!set || ((payload.revision===null || short(payload.revision,64)) && Array.isArray(payload.choices) &&
+        payload.choices.length<=128 && payload.choices.every(x=>x && hasOnlyKeys(x,new Set(['key','branch'])) &&
+          short(x.key,1100) && short(x.branch,255)))) ? null : '无效的仓库选择。';
+  }
   if (endpoint === FEISHU_ENDPOINTS.status) {
     return hasOnlyKeys(payload, new Set()) ? null : 'This endpoint accepts an empty payload only.';
   }
@@ -642,7 +646,7 @@ function assertController(controller) {
 }
 
 /** DSH rc.6 handler: (endpoint, payload, signal) => Promise<RpcResult>. */
-export function createFeishuRpcHandler(controller, { encodeQr = qrCodeDataUrl } = {}) {
+export function createFeishuRpcHandler(controller, { encodeQr = qrCodeDataUrl, repositorySettings } = {}) {
   const diagnostics = controller.diagnostics ?? createConnectionDiagnostics({ channel: 'feishu' });
   assertController(controller);
   const qrCache = new Map();
@@ -668,7 +672,14 @@ export function createFeishuRpcHandler(controller, { encodeQr = qrCodeDataUrl } 
 
     try {
       let value;
-      if (endpoint === FEISHU_ENDPOINTS.status) {
+      if ([FEISHU_ENDPOINTS.repositoryOptions,FEISHU_ENDPOINTS.repositoryPage,FEISHU_ENDPOINTS.repositorySet,FEISHU_ENDPOINTS.repositoryBranches].includes(endpoint)) {
+        try {
+          if(!repositorySettings) throw Object.assign(Error(),{code:'REPO_READER_NOT_CONFIGURED'});
+          value=await repositorySettings(payload.botId,endpoint===FEISHU_ENDPOINTS.repositoryOptions&&!payload.refresh?undefined:payload,signal);
+        } catch(e) {
+          return {ok:false,error:{code:/^REPO_[A-Z_]+$/.test(e.code)?e.code:'REPO_READER_UNAVAILABLE',message:'无法读取或保存仓库选择。'}};
+        }
+      } else if (endpoint === FEISHU_ENDPOINTS.status) {
         value = await toPublicFeishuStatus(await controller.status(), { encodeQr: cachedEncodeQr });
       } else if (endpoint === FEISHU_ENDPOINTS.beginProvisioning) {
         if (payload.replaceAttemptId) {
@@ -676,10 +687,16 @@ export function createFeishuRpcHandler(controller, { encodeQr = qrCodeDataUrl } 
         }
         const started = await controller.startRegistration({ locale: payload.locale });
         const attemptId = String(publicRegistration(started?.registration).attempt);
-        const ready = await waitForQr(controller, started, attemptId, signal);
-        value = (await toPublicFeishuStatus(ready, { encodeQr: cachedEncodeQr })).provisioning;
-        if (!value) throw new Error('Provisioning did not produce a QR code.');
-        attemptQr.set(attemptId, value.verificationUrl);
+        try {
+          const ready = await waitForQr(controller, started, attemptId, signal);
+          value = (await toPublicFeishuStatus(ready, { encodeQr: cachedEncodeQr })).provisioning;
+          if (!value) throw new Error('Provisioning did not produce an official confirmation link.');
+        } catch (error) {
+          const current = await statusForRegistration(controller, attemptId);
+          if (current && sameAttempt(current, attemptId) && ['starting','qr_ready','polling','slow_down','domain_switched'].includes(current.registration.state))
+            await controller.cancelRegistration(attemptId, { onlyPending: true });
+          throw error;
+        }
       } else if (endpoint === FEISHU_ENDPOINTS.beginCallbackRepair) {
         if (typeof controller.startCallbackRepair !== 'function') {
           throw new Error('Feishu callback repair is unavailable.');
@@ -739,9 +756,13 @@ export function createFeishuRpcHandler(controller, { encodeQr = qrCodeDataUrl } 
         if (!multi && registration.state === 'saving') {
           after = await controller.disconnect();
         } else {
-          after = await controller.cancelRegistration(payload.attemptId);
+          after = await controller.cancelRegistration(payload.attemptId, { onlyPending: true });
         }
         const afterRegistration = publicRegistration(after?.registration);
+        if (multi && registration.operation === 'provision' && ['saving','succeeded'].includes(afterRegistration.state)) {
+          value = { status: pollStatus(after), operation: 'provision',
+            ...(afterRegistration.botId ? { botId: afterRegistration.botId } : {}) };
+        }
         if (TARGETED_APP_UPDATE_OPERATIONS.has(registration.operation)
           && registration.state === 'saving'
           && ['saving', 'succeeded'].includes(afterRegistration.state)) {

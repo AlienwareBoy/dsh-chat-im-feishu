@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { callerRequest } from './caller.mjs';
+import { workDocCommands, workDocs } from './work-docs.mjs';
 import { ensureAppConfig } from '../../../src/channels/feishu/app-config.mjs';
 import {cardLinks,webText} from '../../../src/channels/feishu/web-links.mjs';
 import { fail } from '../../../cli/catalog.mjs';
@@ -57,9 +58,11 @@ export function makeFeishuRoute({
   };
   return {
     info,
+    repositoryIdentity: { appId, direct: message.chat_type === 'p2p' },
     allowCommands,
     async execute(name, a, signal, callerToken) {
       if(name==='app-config-ensure')return ensureAppConfig(client,appId,domain);
+      if (workDocCommands.has(name)) return workDocs(client, name, a, signal);
       const msg = client.im.v1.message;
       let options = { signal };
       if (name === 'run-as-caller') {

@@ -11,9 +11,14 @@
 import { SLASH_COMMAND_TENANT_SCOPES } from './slash-command-registry.mjs';
 import { APP_CONFIG_SCOPE } from './app-config.mjs';
 
-/** Tenant scopes needed for DM / group / topic / card / media / slash panel. */
+export const WORK_RECORD_SCOPES = Object.freeze([
+  'docx:document:readonly', 'base:record:read', 'base:record:create',
+]);
+
+/** Requested tenant capabilities. Resource access remains per document/table. */
 export const REQUIRED_TENANT_SCOPES = Object.freeze([
   APP_CONFIG_SCOPE,
+  ...WORK_RECORD_SCOPES,
   'im:message.p2p_msg:readonly',
   'im:message.group_at_msg:readonly',
   'im:message.group_at_msg.include_bot:readonly',
@@ -40,6 +45,20 @@ export const REQUIRED_EVENT_SUBSCRIPTIONS = Object.freeze([
 export const REQUIRED_CARD_CALLBACKS = Object.freeze([
   'card.action.trigger',
 ]);
+
+export function createRegistrationOptions() {
+  return {
+    // The official launcher lets the operator create or select an app. Do not
+    // pin a target or supply replacement profile metadata for an existing app.
+    source: 'deepseek-harness',
+    addons: {
+      preset: false,
+      scopes: { tenant: [...REQUIRED_TENANT_SCOPES] },
+      events: { items: { tenant: [...REQUIRED_EVENT_SUBSCRIPTIONS] } },
+      callbacks: { items: [...REQUIRED_CARD_CALLBACKS] },
+    },
+  };
+}
 
 export function resolvePermissionTenantScopes() {
   return [...REQUIRED_TENANT_SCOPES];

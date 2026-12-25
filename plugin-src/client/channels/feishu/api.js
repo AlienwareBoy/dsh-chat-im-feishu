@@ -35,6 +35,10 @@ export const FEISHU_ENDPOINTS = Object.freeze({
   disconnectBot: "bot.disconnect",
   deleteBot: "bot.delete",
   setWorkspace: "bot.workspace.set",
+  repositoryOptions: "bot.repository.options",
+  repositoryPage: "bot.repository.page",
+  repositoryBranches: "bot.repository.branches",
+  repositorySet: "bot.repository.set",
   setConversationDirectory: "bot.conversation-directory.set",
   setConversationDirectoryDefault: "bot.conversation-directory.default.set",
   setModel: SET_MODEL_ENDPOINT,
@@ -259,6 +263,7 @@ export function normalizeBotConnection(value, fallbackBotId) {
     connected,
     configured: value.configured !== false,
     workspace: optionalString(value.workspace)?.slice(0, 4_096) ?? "",
+
     conversationDirectory: normalizeConversationDirectory(value.conversationDirectory),
     conversationDirectoryOverride: normalizeConversationDirectory(value.conversationDirectoryOverride),
     model: normalizeModelSelection(value.model),

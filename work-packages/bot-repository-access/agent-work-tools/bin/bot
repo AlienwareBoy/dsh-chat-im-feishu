@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+  repo-get|repo-create|repo-update|repo-delete|repo-file-create|repo-file-update|repo-file-delete|repo-branch-list|repo-branch-create|repo-branch-delete|repo-mr-list|repo-mr-get|repo-mr-create|repo-mr-comment|repo-mr-close|repo-mr-merge) ;;
+  help|command-map|permission-context|repo-list|repo-select|repo-clear|repo-sync|repo-search|repo-read|document-read|base-records-get|base-records-add|referenced-message|chat-history|download-attachment|send-file|send-message|send-image|send-card) ;;
+  *) echo '不支持该操作；请使用当前 bot 的仓库或飞书业务命令。' >&2; exit 2;;
+esac
+case "${DSH_FEISHU_CLI:-}" in /*) ;; *) echo '请在已绑定的 Harness 飞书回合中运行。' >&2; exit 2;; esac
+: "${DSH_FEISHU_CLI_TICKET:?当前回合没有绑定身份}" "${DSH_FEISHU_CLI_SOCKET:?当前回合没有 Host 连接}"
+unset FEISHU_IM_BACKEND
+exec "$DSH_FEISHU_CLI" "$@"

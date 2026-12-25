@@ -1,5 +1,5 @@
 import { RegistrationManager } from './registration-manager.mjs';
-import { REQUIRED_TENANT_SCOPES } from './permission-guide.mjs';
+import { createRegistrationOptions } from './permission-guide.mjs';
 
 export { REQUIRED_TENANT_SCOPES } from './permission-guide.mjs';
 
@@ -87,20 +87,7 @@ export class DshFeishuController {
 
   startRegistration() {
     this.#lastError = null;
-    this.#registration.start({
-      source: 'deepseek-harness',
-      createOnly: true,
-      appPreset: {
-        name: '{user} 的北汇星河 AI 助手',
-        desc: '连接飞书与 DeepSeek Harness，在聊天中使用企业 AI 助手。',
-      },
-      addons: {
-        preset: false,
-        scopes: { tenant: [...REQUIRED_TENANT_SCOPES] },
-        events: { items: { tenant: ['im.message.receive_v1'] } },
-        callbacks: { items: ['card.action.trigger'] },
-      },
-    });
+    this.#registration.start(createRegistrationOptions());
     return this.status();
   }
 
@@ -189,17 +176,20 @@ export class DshFeishuController {
     if (!ownerOpenId) throw new Error('Feishu registration returned no owner open_id');
 
     const bot = await this.#verifyApp({ appId, appSecret, domain });
+    const previous = this.#configStore.get();
+    const sameApp = previous?.appId === appId && (previous.domain ?? 'feishu') === domain;
     await this.#credentials.set(FEISHU_SECRET_REF, appSecret);
     let config;
     try {
       config = await this.#configStore.save({
+        ...(sameApp ? previous : {}),
         appId,
-        ownerOpenId,
+        ownerOpenId: sameApp ? previous.ownerOpenId : ownerOpenId,
         domain,
         botName: bot.name,
         botOpenId: bot.openId,
         activated: bot.activated,
-        groupMessagePermissionGranted: true,
+        groupMessagePermissionGranted: sameApp && previous.groupMessagePermissionGranted === true,
         connectedAt: new Date().toISOString(),
       });
     } catch (error) {

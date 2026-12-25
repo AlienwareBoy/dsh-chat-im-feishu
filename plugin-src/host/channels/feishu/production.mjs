@@ -414,6 +414,13 @@ export async function createProductionController(ctx, config = {}, internals = {
     retryDelaysMs: config.retryDelaysMs,
     healthyIntervalMs: config.healthyIntervalMs,
   }).start();
+  if (config.registrationManagement) {
+    config.registrationManagement.current = coreController;
+    config.registrationManagement.repositoryLookup = id => {
+      const bot=configStore.getBot(id);
+      return bot && !bot.deletionPending && {appId:bot.appId,workspace:workspaces.workspaceFor(id),ownerOpenIds:bot.ownerOpenIds};
+    };
+  }
   return {
     controller,
     deliveryAdapter: createDeliveryAdapter({ dsBot: config.deliveryService?.dsBot,
@@ -423,6 +430,10 @@ export async function createProductionController(ctx, config = {}, internals = {
     }),
     ready: supervisor.ready,
     async close() {
+      if (config.registrationManagement?.current === coreController) {
+        config.registrationManagement.current = null;
+        config.registrationManagement.repositoryLookup = null;
+      }
       closing=true;
       view.close();
       await supervisor.close();

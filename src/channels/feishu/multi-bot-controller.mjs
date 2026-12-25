@@ -2,6 +2,7 @@ import { ExclusiveInboundConsumers, normalizeExternalText } from './external-con
 import { atConnectionStage, createConnectionDiagnostics } from '../shared/connection-error.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { connectionTestMessage } from '../shared/connection-test.mjs';
+import { refreshBotAvatar } from './bot-avatar.mjs';
 import { publicMessageFailure } from '../shared/message-failure.mjs';
 import { RegistrationManager } from './registration-manager.mjs';
 import {
@@ -12,7 +13,7 @@ import {
   GROUP_MESSAGE_PERMISSION_OPERATION,
   GroupMessagePermissionManager,
 } from './group-message-permission-manager.mjs';
-import { REQUIRED_TENANT_SCOPES } from './plugin-controller.mjs';
+import { createRegistrationOptions } from './permission-guide.mjs';
 import {
   isFeishuGroupResponseMode,
   normalizeFeishuGroupResponseMode,
@@ -75,6 +76,7 @@ function publicBot(config) {
   const appId = typeof config.appId === 'string' ? config.appId : '';
   return {
     name: config.botName,
+    ...(config.avatarUrl ? { avatarUrl: config.avatarUrl } : {}),
     appId: appId || undefined,
     appIdMasked: maskedAppId(appId || 'cli_'),
     activated: config.activated,
@@ -315,20 +317,7 @@ export class MultiBotDshFeishuController {
     this.#registrations.set(id, record);
     this.#latestRegistrationId = id;
     this.#trimRegistrations();
-    record.manager.start({
-      source: 'deepseek-harness',
-      createOnly: true,
-      appPreset: {
-        name: '{user} 的北汇星河 AI 助手',
-        desc: '连接飞书与 DeepSeek Harness，在聊天中使用企业 AI 助手。',
-      },
-      addons: {
-        preset: false,
-        scopes: { tenant: [...REQUIRED_TENANT_SCOPES] },
-        events: { items: { tenant: ['im.message.receive_v1'] } },
-        callbacks: { items: ['card.action.trigger'] },
-      },
-    });
+    record.manager.start(createRegistrationOptions());
     this.#touch();
     return this.registrationStatus(id);
   }
@@ -466,14 +455,14 @@ export class MultiBotDshFeishuController {
     return this.#status({ registration: record, selectedBotId: record.botId });
   }
 
-  async cancelRegistration(attemptId = this.#latestRegistrationId) {
+  async cancelRegistration(attemptId = this.#latestRegistrationId, { onlyPending = false } = {}) {
     const record = this.#registrations.get(attemptId);
     if (!record) return this.status();
     const state = record.manager.status().state;
     // Once registerApp has returned, the platform-side update has committed.
     // A repair must finish converging the returned credential and callback
     // probe; cancelling here cannot roll that remote mutation back.
-    if (TARGETED_APP_UPDATE_OPERATIONS.has(record.operation) && state === 'saving') {
+    if ((onlyPending || TARGETED_APP_UPDATE_OPERATIONS.has(record.operation)) && state === 'saving') {
       return this.registrationStatus(attemptId);
     }
     if (!MUTABLE_REGISTRATION_STATES.has(state)) {
@@ -537,6 +526,7 @@ export class MultiBotDshFeishuController {
           ? existing.ownerOpenIds
           : [ALL_VISIBLE_SENDERS],
         domain: normalizedDomain,
+        avatarUrl: bot.avatarUrl ?? existing?.avatarUrl,
         botName: bot.name,
         botOpenId: bot.openId,
         activated: bot.activated,
@@ -584,6 +574,8 @@ export class MultiBotDshFeishuController {
         return this.status(botId);
       }
       if (isConnected(connectionStatus(this.#runtimes.get(botId)))) {
+        await refreshBotAvatar({ config, verify: this.#verifyApp, store: this.#configStore,
+          secret: async () => (await this.#credentials.resolve(config.secretRef))?.value, changed: () => this.#touch() });
         return this.status(botId);
       }
       let resolved;
@@ -1434,6 +1426,9 @@ export class MultiBotDshFeishuController {
     const bot = await this.#verifyApp({ appId, appSecret, domain });
     if (record.cancelled) throw new Error('Registration was cancelled');
     const existing = this.#configStore.list().find((candidate) => candidate.appId === appId);
+    if (existing && (existing.deletionPending || (existing.domain ?? 'feishu') !== domain)) {
+      throw new Error('Existing bot cannot be rebound in this registration');
+    }
     const botId = existing?.id ?? this.#createBotId();
     if (typeof botId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(botId)
       || (!existing && this.#configStore.getBot(botId))) {
@@ -1450,8 +1445,9 @@ export class MultiBotDshFeishuController {
         id: botId,
         appId,
         secretRef,
-        ownerOpenIds: [...new Set([...(existing?.ownerOpenIds ?? []), ownerOpenId])],
+        ownerOpenIds: existing ? existing.ownerOpenIds : [ownerOpenId],
         domain,
+        avatarUrl: bot.avatarUrl ?? existing?.avatarUrl,
         botName: bot.name,
         botOpenId: bot.openId,
         activated: bot.activated,
@@ -1460,7 +1456,7 @@ export class MultiBotDshFeishuController {
         // their stored values, undefined falls through to the defaults here).
         stepPush: existing?.stepPush ?? true,
         stepPushMode: existing?.stepPushMode ?? DEFAULT_FEISHU_STEP_PUSH_MODE,
-        groupMessagePermissionGranted: true,
+        groupMessagePermissionGranted: existing?.groupMessagePermissionGranted === true,
         deletionPending: false,
         connectedAt: new Date().toISOString(),
         createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -1608,6 +1604,8 @@ export class MultiBotDshFeishuController {
     this.#runtimes.set(config.id, runtime);
     try {
       await runtime.start();
+      if (!config.avatarUrl) void refreshBotAvatar({ config, verify: this.#verifyApp, store: this.#configStore,
+        secret: () => appSecret, changed: () => this.#touch() });
     } catch (error) {
       if (this.#runtimes.get(config.id) === runtime) this.#runtimes.delete(config.id);
       await runtime.stop({ preserveError: true }).catch(() => undefined);

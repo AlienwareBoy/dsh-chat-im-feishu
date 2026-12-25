@@ -28,6 +28,13 @@ export function openStore(dir) {
       'INSERT INTO records VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING'
     ).run(id, owner, kind, JSON.stringify(value)),
     get: (id) => decode(db.prepare('SELECT * FROM records WHERE id=?').get(id)),
+    replaceRevision(id,owner,kind,value,revision) {
+      const raw=JSON.stringify(value);
+      if(revision===null)return Boolean(db.prepare('INSERT INTO records VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
+        .run(id,owner,kind,raw).changes);
+      return Boolean(db.prepare("UPDATE records SET value=? WHERE id=? AND owner=? AND kind=? AND json_extract(value,'$.revision')=?")
+        .run(raw,id,owner,kind,revision).changes);
+    },
     list: (who, kind) =>
       db
         .prepare(

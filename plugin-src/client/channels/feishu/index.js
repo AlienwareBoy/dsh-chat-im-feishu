@@ -2,8 +2,11 @@ import { ConnectionError, normalizeConnectionError } from '../../connection-erro
 import { BotName } from '../../bot-alias.js';
 import * as React from "react";
 
-import { FeishuLogoGlyph } from "../../channel-logos.js";
-import { CredentialActionIcon, CredentialBindingPanel, QrActionIcon } from "../../credential-binding.js";
+import { BotAvatar } from "./bot-avatar.js";
+import { openConfirmation, CreateBotStatus } from "./create-bot.js";
+import { officialLink } from "../../../../cli/hooks/official-link.mjs";
+import { CredentialBindingPanel } from "../../credential-binding.js";
+import { EXISTING_APP_NOTICE } from "../../../../cli/hooks/registration-notice.mjs";
 import { AccountSettingsToggle, CollapsibleAccountSection } from "../shared/collapsible-account.js";
 import { h, localizeTemplate, localizeText } from "../../i18n.js";
 import {
@@ -20,6 +23,7 @@ import { SessionModeEditor } from "./group-settings.js";
 import { EngineModeEditor } from "./engine-mode-settings.js";
 import { useAnimationFrameScheduler } from "../../lifecycle.js";
 import { WorkspaceEditor } from "../../workspace-editor.js";
+import { RepositorySummary } from "./repositories.js";
 import {
   AgentPresetCatalogContext,
   EMPTY_AGENT_PRESET_CATALOG,
@@ -156,7 +160,7 @@ function BrandMark() {
   return h("div", { className: "bxf-brandMark" }, h(RobotIcon, { size: 34 }));
 }
 
-function Heading({ totals, onAdd, onCredential, credentialOpen, adding, busy, addButtonRef }) {
+function Heading({ totals, onAdd, adding, busy, addButtonRef }) {
   const hasBots = totals.configured > 0;
   return h("div", { className: "bxf-heading" },
     h("div", { className: "bxf-headingTools" },
@@ -169,19 +173,10 @@ function Heading({ totals, onAdd, onCredential, credentialOpen, adding, busy, ad
           disabled: adding || busy,
           ref: addButtonRef,
           "aria-busy": busy ? "true" : undefined,
-          "aria-label": "扫码接入飞书机器人",
-          icon: h(QrActionIcon),
-        }, adding ? "正在接入" : "扫码接入机器人"),
-        h(Button, {
-          kind: "credential",
-          size: "small",
-          className: "dim-credentialButton",
-          onClick: onCredential,
-          disabled: adding || busy,
-          "aria-pressed": credentialOpen,
-          "aria-label": "使用 App ID 和 App Secret 绑定飞书机器人",
-          icon: h(CredentialActionIcon),
-        }, credentialOpen ? "收起凭据" : "手动接入")),
+          "aria-label": "接入机器人",
+          "aria-describedby": "feishu-existing-app-notice",
+          icon: h(RobotIcon, { size: 17 }),
+        }, "接入机器人")),
       hasBots
         ? h("div", {
             className: "bxf-totalBadge dim-onlineBadge",
@@ -209,45 +204,19 @@ function LoadingView() {
   );
 }
 
-function EmptyView({ onStart, busy }) {
+function EmptyView() {
   return h("div", { className: "bxf-card dim-surfaceCard" },
     h("div", { className: "bxf-cardBody bxf-intro dim-surfaceBody dim-emptyView" },
       h("div", { className: "bxf-introCopy dim-emptyCopy" },
         h("div", { className: "bxf-stateLabel dim-stateLabel" },
           h("span", { className: "bxf-dot dim-stateDot" }), h("span", null, "尚未接入机器人")),
-        h("h3", null, "扫码，创建第一个飞书入口"),
-        h("p", null, "无需手动填写 App ID。以后还可以继续添加机器人，分别服务不同团队或飞书租户。"),
-        h("div", { className: "bxf-actions dim-viewActions" },
-          h(Button, {
-            kind: "primary", onClick: onStart,
-            disabled: busy, "aria-busy": busy ? "true" : undefined,
-          }, busy ? "正在生成二维码…" : "生成飞书二维码")),
+        h("p", null, "在飞书确认页新建机器人，或选择你有管理权的已有应用。"),
       ),
       h("div", { className: "bxf-markStage dim-emptyBrand", "aria-hidden": "true" }, h(BrandMark)),
     ),
   );
 }
 
-function safeVerificationHref(value) {
-  if (!value) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:"
-      && [
-        "accounts.feishu.cn",
-        "accounts.larksuite.com",
-        "open.feishu.cn",
-        "open.larksuite.com",
-      ].includes(url.hostname)
-      && !url.port
-      && !url.username
-      && !url.password
-      ? url.toString()
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 function safeQrSource(value) {
   if (!value) return undefined;
@@ -259,7 +228,7 @@ function safeQrSource(value) {
 function QrPane({ provision, now, onRefresh, onCancel, busy }) {
   const [imageFailed, setImageFailed] = React.useState(false);
   const qrSource = safeQrSource(provision.qrCodeDataUrl);
-  const href = safeVerificationHref(provision.verificationUrl);
+  const href = officialLink(provision.verificationUrl);
   const remaining = Math.max(0, provision.expiresAt - now);
   const expired = provision.expired === true || remaining === 0;
   const progress = Math.min(1, remaining / Math.max(1, provision.durationMs ?? remaining));
@@ -344,7 +313,7 @@ function QrPane({ provision, now, onRefresh, onCancel, busy }) {
               ? h("a", {
                   className: "bxf-button bxf-link", "data-kind": "secondary",
                   href, target: "_blank", rel: "noopener noreferrer",
-                }, h("span", null, "在飞书中打开"))
+                }, h("span", null, "打开授权页"))
               : null,
           !expired
             ? h(Button, { onClick: onRefresh, disabled: busy }, "换一个二维码")
@@ -395,7 +364,7 @@ function ProvisionProgress({ phase, provision, onCancel, busy }) {
   );
 }
 
-function ProvisionError({ error, provision, onRetry, onCancel, busy }) {
+function ProvisionError({ error, provision, onRetry, onCancel, onManual, busy }) {
   const repairing = isCallbackRepair(provision);
   const grantingGroupMessages = isGroupMessagePermission(provision);
   return h("div", { className: "bxf-card bxf-provisionCard dim-surfaceCard" },
@@ -403,12 +372,13 @@ function ProvisionError({ error, provision, onRetry, onCancel, busy }) {
       h("div", null,
         h("h3", null, repairing
           ? "权限与回调没有补全完成"
-          : grantingGroupMessages ? "群消息权限没有开通完成" : "新机器人没有添加完成"),
+          : grantingGroupMessages ? "群消息权限没有开通完成" : "机器人未能接入"),
         h(ConnectionError, { error: error }),
         error.code ? h("span", { className: "bxf-errorCode" }, error.code) : null,
         h("div", { className: "bxf-actions dim-viewActions" },
           h(Button, { kind: "primary", onClick: onRetry, disabled: busy },
-            busy ? "重试中…" : "重新生成二维码"),
+            busy ? "重试中…" : isTargetedAppUpdate(provision) ? "重新生成二维码" : "重新接入"),
+          onManual ? h(Button, { onClick: onManual, disabled: busy }, "改用应用凭据") : null,
           h(Button, { onClick: onCancel, disabled: busy }, "关闭")),
       ),
     ),
@@ -495,6 +465,7 @@ function openExternalUrl(url) {
 
 export function BotCard({
   connection,
+  invoke,
   busy,
   repairDisabled,
   provisionContent,
@@ -518,6 +489,7 @@ export function BotCard({
   removeButtonRef,
 }) {
   const { bot, health, state, connected } = connection;
+  const [detailsOpen,setDetailsOpen]=React.useState(false);
   const permissionGuide = bot.permissionGuide;
   const canOpenPermissionPage = Boolean(permissionGuide?.authUrl);
   const stateForDisplay = busy === "reconnect"
@@ -541,6 +513,7 @@ export function BotCard({
   },
     h("div", { className: "bxf-cardBody dim-botCardBody" },
       h(CollapsibleAccountSection, {
+        onToggle:setDetailsOpen,
         settings: h(BotSettingsButton, {
           channel: "feishu",
           botId: connection.botId,
@@ -558,7 +531,7 @@ export function BotCard({
         header: h("div", { className: "bxf-connectedTop dim-botCardTop" },
           h("div", { className: "bxf-botIdentity dim-botIdentity" },
             h("div", { className: "bxf-avatar dim-botAvatar", "aria-hidden": "true" },
-              h(FeishuLogoGlyph, { size: 34 })),
+              h(BotAvatar, { bot })),
             h("div", { className: "bxf-botName dim-botName" },
               h(BotName, { bot, id: titleId, disabled: Boolean(busy), onSave: onAliasSave }),
               h("p", {
@@ -589,6 +562,7 @@ export function BotCard({
             disabled: Boolean(busy),
             onSave: onWorkspaceSave,
           }),
+          h(RepositorySummary, {key:connection.workspace+'|'+bot.appId,botId:connection.botId,active:detailsOpen,invoke}),
           h(EngineModeEditor, {
             value: connection.engineMode,
             model: connection.model,
@@ -673,6 +647,7 @@ function BotList(props) {
       props.bots.map((bot) => h("li", { key: bot.botId },
         h(BotCard, {
           connection: bot,
+          invoke: props.invoke,
           busy: props.busyByBot[bot.botId]
             ?? (isTargetedAppUpdate(props.provisioning)
               && props.provisioning.botId === bot.botId ? props.provisioning.operation : undefined),
@@ -797,7 +772,8 @@ export function FeishuSettingsTab({ rpcCall }) {
   }, [scheduleAnimationFrame]);
 
   const invoke = React.useCallback(async (endpoint, payload = {}, signal) => {
-    const operation = !['connection.status', 'provision.poll', 'provision.begin', 'provision.cancel'].includes(endpoint);
+    const operation = !['connection.status', 'provision.poll', 'provision.begin', 'provision.cancel',
+      FEISHU_ENDPOINTS.repositoryOptions, FEISHU_ENDPOINTS.repositoryPage, FEISHU_ENDPOINTS.repositoryBranches, FEISHU_ENDPOINTS.repositorySet].includes(endpoint);
     if (operation && mountedRef.current) setOperationError(null);
     try {
       const value = unwrapRpcResult(await rpcCall(endpoint, payload, signal));
@@ -944,12 +920,14 @@ export function FeishuSettingsTab({ rpcCall }) {
           ? "飞书服务返回了不匹配的群消息权限二维码"
           : "飞书服务返回了不匹配的权限补全二维码");
       }
+      const opened = !targetedUpdate && mountedRef.current && openConfirmation(provision.verificationUrl);
       const timestamp = Date.now();
       setNow(timestamp);
       setModel((current) => ({
         ...current,
         provisioning: {
           phase: "qr",
+          opened,
           ...provision,
           ...(botName ? { botName } : {}),
           durationMs: Math.max(1, provision.expiresAt - timestamp),
@@ -960,7 +938,7 @@ export function FeishuSettingsTab({ rpcCall }) {
         ? localizeTemplate('{bot}的权限补全二维码已生成，请使用飞书扫码。', { bot: botName ?? "机器人" })
         : grantingGroupMessages
           ? localizeTemplate('{bot}的群消息权限二维码已生成，请使用飞书确认。', { bot: botName ?? "机器人" })
-          : "授权二维码已生成，请使用飞书扫码。");
+          : "");
     } catch (error) {
       setModel((current) => ({
         ...current,
@@ -1007,7 +985,7 @@ export function FeishuSettingsTab({ rpcCall }) {
     }
   }, [announce, credentialDomain, invoke, loadStatus, mergeSnapshot, workspaceFence]);
 
-  const cancelProvisioning = React.useCallback(async () => {
+  const cancelProvisioning = React.useCallback(async ({ useCredentials = false } = {}) => {
     const activeProvision = model.provisioning;
     const attemptId = activeProvision?.attemptId;
     const repairing = isCallbackRepair(activeProvision);
@@ -1021,6 +999,10 @@ export function FeishuSettingsTab({ rpcCall }) {
       const result = attemptId
         ? normalizePollResult(await invoke(FEISHU_ENDPOINTS.cancelProvisioning, { attemptId }))
         : null;
+      if (!targetedUpdate && ['connecting','connected'].includes(result?.status)) {
+        setModel(current => ({ ...current, provisioning: { ...activeProvision, phase: 'connecting', expired: false } }));
+        return;
+      }
       if (targetedUpdate && result) {
         if (result.operation !== activeProvision.operation
           || result.botId !== activeProvision.botId) {
@@ -1056,9 +1038,10 @@ export function FeishuSettingsTab({ rpcCall }) {
         }
       }
       setModel((current) => ({ ...current, provisioning: null }));
+      if (useCredentials && !targetedUpdate) { setCredentialError(null); setCredentialOpen(true); }
       announce(repairing
         ? "已取消补全权限与回调。"
-        : grantingGroupMessages ? "已取消群消息权限授权。" : "已取消添加机器人。");
+        : grantingGroupMessages ? "已取消群消息权限授权。" : "");
       await loadStatus({ silent: true, restoreProvisioning: false });
       scheduleAnimationFrame(() => {
         if (targetedUpdate && activeProvision.botId) {
@@ -1086,6 +1069,7 @@ export function FeishuSettingsTab({ rpcCall }) {
   const countdownPhase = model.provisioning?.phase;
   const countdownExpiresAt = model.provisioning?.expiresAt;
   const countdownExpired = model.provisioning?.expired;
+  const displayCountdown = isTargetedAppUpdate(model.provisioning);
   React.useEffect(() => {
     if (!countdownAttemptId || countdownPhase !== "qr" || countdownExpired) return undefined;
     const tick = () => {
@@ -1097,10 +1081,14 @@ export function FeishuSettingsTab({ rpcCall }) {
           : current);
       }
     };
+    if (!displayCountdown) {
+      const timer = window.setTimeout(tick, Math.max(0, countdownExpiresAt - Date.now()));
+      return () => window.clearTimeout(timer);
+    }
     tick();
     const timer = window.setInterval(tick, 1_000);
     return () => window.clearInterval(timer);
-  }, [countdownAttemptId, countdownPhase, countdownExpiresAt, countdownExpired]);
+  }, [countdownAttemptId, countdownPhase, countdownExpiresAt, countdownExpired, displayCountdown]);
 
   React.useEffect(() => {
     const provision = model.provisioning;
@@ -1129,7 +1117,7 @@ export function FeishuSettingsTab({ rpcCall }) {
               ? "权限与回调已更新，但暂时无法确认机器人连接状态"
               : isGroupMessagePermission(provision)
                 ? "群消息权限已更新，但暂时无法确认机器人连接状态"
-                : "机器人已经创建，但暂时无法确认连接状态");
+                : "机器人已接入，但暂时无法确认连接状态");
           }
           if (!targetBot?.connected) {
             setModel((current) => current.provisioning?.attemptId === provision.attemptId
@@ -1144,7 +1132,7 @@ export function FeishuSettingsTab({ rpcCall }) {
               ? localizeTemplate('{bot}已开通群消息权限，并启用“响应所有群消息”。', { bot: targetBot.bot.name })
               : targetBot
                 ? localizeTemplate('{bot}已连接，可以在飞书中开始聊天。', { bot: targetBot.bot.name })
-                : "新飞书机器人已连接，可以开始聊天。");
+                : "飞书机器人已连接，可以开始聊天。");
           if (result.botId) setFocusBotId(result.botId);
           return;
         }
@@ -1154,7 +1142,7 @@ export function FeishuSettingsTab({ rpcCall }) {
               ? "飞书权限与回调补全失败"
               : isGroupMessagePermission(provision)
                 ? "飞书群消息权限开通失败"
-                : "飞书应用创建失败"));
+                : "飞书机器人接入失败"));
           error.code = "FEISHU_PROVISION_FAILED";
           throw error;
         }
@@ -1361,7 +1349,11 @@ export function FeishuSettingsTab({ rpcCall }) {
     bot: provisionBot,
   });
   let provisionContent = null;
-  if (provision?.phase === "creating") {
+  if (provision && !targetedProvisioning && provision.phase !== "error") {
+    provisionContent = h(CreateBotStatus, { provision, busy: provisionBusy,
+      onManual: () => void cancelProvisioning({ useCredentials: true }),
+      onRetry: () => void restartProvisioning({ replace: true }), onCancel: () => void cancelProvisioning() });
+  } else if (provision?.phase === "creating") {
     provisionContent = h(ProvisionProgress, {
       phase: "creating", provision, busy: provisionBusy,
     });
@@ -1382,6 +1374,7 @@ export function FeishuSettingsTab({ rpcCall }) {
   } else if (provision?.phase === "error") {
     provisionContent = h(ProvisionError, {
       error: provision.error,
+      onManual: targetedProvisioning ? undefined : () => void cancelProvisioning({ useCredentials: true }),
       provision,
       onRetry: () => void restartProvisioning({ replace: Boolean(provision.attemptId) }),
       onCancel: () => {
@@ -1443,12 +1436,11 @@ export function FeishuSettingsTab({ rpcCall }) {
     h(Heading, {
       totals: model.totals,
       onAdd: () => void startProvisioning(),
-      onCredential: () => { setCredentialOpen((value) => !value); setCredentialError(null); },
-      credentialOpen,
-      adding: Boolean(provision),
+      adding: Boolean(provision) || credentialOpen,
       busy: provisionBusy || credentialBusy,
       addButtonRef,
     }),
+    h("p", { id: "feishu-existing-app-notice", className: "bxf-connectNote" }, EXISTING_APP_NOTICE),
     h("div", {
       className: "bxf-visuallyHidden", role: "status", "aria-live": "polite", "aria-atomic": "true",
     }, announcement),
@@ -1470,11 +1462,12 @@ export function FeishuSettingsTab({ rpcCall }) {
             credentialContent,
             targetedProvisioning ? null : provisionContent,
             model.bots.length === 0 && !provision && !credentialOpen
-              ? h(EmptyView, { onStart: () => void startProvisioning(), busy: provisionBusy })
+              ? h(EmptyView)
               : null,
             model.bots.length > 0
               ? h(BotList, {
                   bots: model.bots,
+                  invoke,
                   busyByBot,
                   errorsByBot,
                   testNoticesByBot,

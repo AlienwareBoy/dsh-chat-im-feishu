@@ -293,17 +293,32 @@ export class GroupHistoryStore {
     const id = kind === 'files' ? 'a.id' : 'm.id';
     const content = kind === 'files' ? 'a.name' : 'm.text';
     const fields = kind === 'files' ? 'a.*, m.sent_at' : 'm.*';
+    const needle = text(keyword);
+    const filter = needle ? ` AND instr(lower(${content}), lower(?)) > 0` : '';
     const rows = this.#db.prepare(`SELECT ${fields} FROM ${table} WHERE m.group_id = ? AND m.sent_at >= ? AND m.sent_at <= ?
-      AND (m.sent_at > ? OR (m.sent_at = ? AND ${id} > ?)) AND instr(lower(${content}), lower(?)) > 0
-      ORDER BY m.sent_at, ${id} LIMIT ?`).all(groupId, lower, upper, after[0], after[0], after[1], text(keyword), limit + 1);
+      AND (m.sent_at > ? OR (m.sent_at = ? AND ${id} > ?))${filter}
+      ORDER BY m.sent_at, ${id} LIMIT ?`).all(groupId, lower, upper, after[0], after[0], after[1], ...(needle ? [needle] : []), limit + 1);
+    const page = rows.slice(0, limit);
+    const attachments = new Map();
+    if (kind === 'messages' && page.length) {
+      const ids = page.map(row => row.id);
+      const files = this.#db.prepare(`SELECT * FROM (
+        SELECT a.*, row_number() OVER (PARTITION BY message_id ORDER BY source_attachment_key) AS pos
+        FROM attachments a WHERE message_id IN (${ids.map(() => '?').join(',')})
+      ) WHERE pos <= 11 ORDER BY message_id, pos`).all(...ids);
+      for (const file of files) {
+        if (!attachments.has(file.message_id)) attachments.set(file.message_id, []);
+        attachments.get(file.message_id).push(attachmentView(file));
+      }
+    }
     const items = []; let bytes = 0; let last;
-    for (const row of rows.slice(0, limit)) {
+    for (const row of page) {
       let item;
       if (kind === 'files') item = { ...attachmentView(row), sentAt: row.sent_at };
       else item = { id: row.id, senderId: row.sender_id, senderName: row.sender_name,
         sentAt: row.sent_at, type: row.type, text: row.text.slice(0, 8000), textTruncated: row.text.length > 8000,
         threadId: row.thread_id, replyToMessageId: row.reply_to_message_id,
-        attachments: this.#db.prepare('SELECT * FROM attachments WHERE message_id = ? ORDER BY source_attachment_key LIMIT 11').all(row.id).map(attachmentView) };
+        attachments: attachments.get(row.id) ?? [] };
       if (item.attachments?.length > 10) { item.attachments.pop(); item.attachmentsTruncated = true; }
       // Bound even the first item, including UTF-8 text and many attachment names.
       while (Buffer.byteLength(JSON.stringify(item)) > 20_000) {

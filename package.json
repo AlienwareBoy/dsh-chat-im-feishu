@@ -1,6 +1,6 @@
 {
   "name": "@alien/dsh-im-feishu",
-  "version": "1.2.7",
+  "version": "1.2.14",
   "icon": "./assets/alien-buddy-app.png",
   "description": "飞书专用 DSH 插件，包含 Alien Buddy 结果卡。 Feishu-only DSH plugin with Alien Buddy cards.",
   "keywords": [
@@ -44,6 +44,12 @@
     "browser",
     "cli",
     "docs/bot-cli.md",
+    "work-packages/bot-repository-access",
+    "repo-reader/cache.py",
+    "repo-reader/check-access.py",
+    "repo-reader/platform_ops.py",
+    "repo-reader/platform_worker.py",
+    "repo-reader/reader.py",
     "assets/alien-buddy-app.png",
     "assets/alien-buddy-card.png",
     "assets/step-icons/workspace.png",
@@ -89,6 +95,8 @@
     }
   },
   "scripts": {
+    "pack:beta": "node scripts/pack-channel.mjs beta",
+    "pack:stable": "node scripts/pack-channel.mjs stable",
     "build": "node plugin-src/client/build.mjs --channels=feishu && node plugin-src/host/build.mjs --channels=feishu",
     "build:lite": "node plugin-src/client/build.mjs --channels=feishu && node plugin-src/host/build.mjs --channels=feishu",
     "test": "node scripts/test-custom.mjs",

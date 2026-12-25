@@ -77,7 +77,7 @@ test('QR success stores the secret off-config and becomes immediately chat-ready
   const start = fx.controller.startRegistration();
   assert.equal(start.phase, 'registering');
   await flush();
-  assert.equal(fx.getSdkOptions().createOnly, true);
+  assert.equal(Object.hasOwn(fx.getSdkOptions(), 'createOnly'), false);
   assert.equal(fx.getSdkOptions().addons.preset, false);
   assert.deepEqual(fx.getSdkOptions().addons.events.items.tenant, ['im.message.receive_v1']);
   assert.deepEqual(fx.getSdkOptions().addons.callbacks.items, ['card.action.trigger']);
@@ -107,7 +107,7 @@ test('QR success stores the secret off-config and becomes immediately chat-ready
   assert.equal(status.bot.name, '北汇星河助手');
   assert.equal(fx.getSecret(), 'new-secret');
   assert.equal(fx.getConfig().appSecret, undefined);
-  assert.equal(fx.getConfig().groupMessagePermissionGranted, true);
+  assert.equal(fx.getConfig().groupMessagePermissionGranted, false);
   assert.equal(fx.getConfig().groupResponseMode ?? 'mention', 'mention');
   assert.doesNotMatch(JSON.stringify(status), /new-secret|client_secret/);
 });

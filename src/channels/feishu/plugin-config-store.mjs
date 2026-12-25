@@ -46,6 +46,7 @@ function normalizeBot(value, { legacy = false } = {}) {
     secretRef,
     ownerOpenIds: Object.freeze(ownerOpenIds),
     domain,
+    ...(value.avatarUrl ? { avatarUrl: value.avatarUrl } : {}),
     botName: cleanString(value.botName),
     botOpenId: cleanString(value.botOpenId),
     activated: value.activated ?? null,
@@ -162,6 +163,16 @@ export class PluginConfigStore {
       if (index === -1) bots.push(normalized);
       else bots[index] = normalized;
       return structuredClone(normalized);
+    });
+  }
+
+  async updateAvatar(expected, avatarUrl) {
+    return this.#mutate(bots => {
+      const index = bots.findIndex(b => b.id === expected.id && b.appId === expected.appId &&
+        b.botOpenId === expected.botOpenId && b.domain === expected.domain && !b.deletionPending);
+      if (index < 0 || bots[index].avatarUrl === avatarUrl) return false;
+      bots[index] = Object.freeze({ ...bots[index], avatarUrl });
+      return true;
     });
   }
 

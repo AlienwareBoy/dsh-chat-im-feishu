@@ -1,10 +1,15 @@
 // Public command map: domain, accepted arguments. Only registered strategies may run.
+import {platformCommands} from './repo-commands.mjs';
 export const groups = {
   local: {
     'runtime-status': '',
     'git-context': '',
     'command-map': '',
   },
+  management: { 'bot-connect': 'no-open', 'bot-create': 'no-open' },
+  repositories: { ...platformCommands, 'repo-list':'provider page', 'repo-select':'repository! provider branch', 'repo-clear':'', 'repo-sync':'repository',
+    'repo-search':'repository query!', 'repo-read':'repository provider branch path!', 'repo-admin-list':'target',
+    'repo-admin-read':'target! repository! path!', 'repo-admin-search':'target! repository! query!' },
   context: {
     'aiden-run-context': '',
     'permission-context': '',
@@ -13,6 +18,9 @@ export const groups = {
   },
   feishu: {
     'app-config-ensure': '',
+    'document-read': 'document!',
+    'base-records-get': 'base! table! ids!',
+    'base-records-add': 'base! table! records! idempotency-key!',
     'referenced-message': '',
     'chat-history': 'scope limit cursor',
     'download-attachment': 'file-key! type! output!',
@@ -57,6 +65,8 @@ export const groups = {
 };
 const location = {
   local: 'cli/strategies/local.mjs#local',
+  management: 'cli/strategies/create.mjs#botCreate',
+  repositories: 'plugin-src/host/bot-cli/repositories.mjs#repositoryService',
   context: 'plugin-src/host/bot-cli/dispatch.mjs#hostStrategies.context',
   feishu: 'plugin-src/host/bot-cli/feishu.mjs#makeFeishuRoute',
   timers: 'plugin-src/host/bot-cli/timers.mjs#timers',
@@ -69,7 +79,8 @@ export const catalog = Object.fromEntries(
   Object.entries(groups).flatMap(([domain, commands]) =>
     Object.entries(commands).map(([name, flags]) => [
       name,
-      { domain, flags, handler: location[domain] },
+      { domain, flags, handler: domain==='repositories' && !name.startsWith('repo-admin-') && !['repo-sync','repo-search'].includes(name)
+        ? 'plugin-src/host/bot-cli/repo-platform.mjs#accountRepositories' : location[domain] },
     ]),
   ),
 );
@@ -84,7 +95,7 @@ export function validate(name, args) {
   for (const key of Object.keys(args)) {
     if (!spec.includes(key) && !spec.includes(key + '!'))
       fail('INVALID_ARGUMENT', 'Unexpected argument: ' + key);
-    if (typeof args[key] !== 'string' || !args[key].trim())
+    if (typeof args[key] !== 'string' || (!args[key].trim() && !(key==='content'&&name.startsWith('repo-file-'))))
       fail('INVALID_ARGUMENT', key);
   }
   for (const key of spec

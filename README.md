@@ -9,7 +9,7 @@
 **把本机 DeepSeek Harness / Cursor 接到飞书群与私聊**  
 一个设置页管理多个飞书机器人；话题里看过程卡，结果用 Alien Buddy 卡片落地。
 
-[English](README.en.md) · 包名 `@alien/dsh-im-feishu` · 当前版本 `1.2.7` · [alien-bot-cli 与函数索引](docs/bot-cli.md) · [实现导航](lib/README.md)
+[English](README.en.md) · 包名 `@alien/dsh-im-feishu` · 当前版本 `1.2.14` · [alien-bot-cli 与函数索引](docs/bot-cli.md) · [实现导航](lib/README.md)
 
 </div>
 
@@ -88,7 +88,7 @@
 
 ## 补全权限（初始化必做）
 
-扫码新建会尽量带上所需 tenant scopes + 事件 `im.message.receive_v1` + 卡片回调 `card.action.trigger`；**租户侧仍常要你点一次授权、创建版本并发布**。手动填 AppId/Secret **无法**代租户开通权限。
+「接入机器人」会打开本次官方确认页，可新建或选择已有应用，并预填文档只读、记录查询和新增等 tenant scopes + 事件 `im.message.receive_v1` + 卡片回调 `card.action.trigger`；**租户侧仍常要你点一次授权、创建版本并发布**。手动填 AppId/Secret **无法**代租户开通权限。
 
 **推荐流程（设置页点「补全权限」）：**
 
@@ -117,7 +117,7 @@
 | | Alien Buddy（本插件） | lark-cli |
 | --- | --- | --- |
 | 用途 | 飞书里对话、派任务、看过程/结果卡 | 终端 / Agent 调 OpenAPI |
-| 应用凭据 | 扫码或手动接入写入 `DSH_HOME/integrations/dsh-feishu/` | `lark-cli config init` / `config bind` |
+| 应用凭据 | 官方创建或手动接入写入 `DSH_HOME/integrations/dsh-feishu/` | `lark-cli config init` / `config bind` |
 | 身份 | 机器人（tenant）收发 IM | `--as bot` 或 `--as user` |
 
 建议：
@@ -143,11 +143,11 @@ lark-cli auth login --help
 
 ```bash
 # Desktop：安装本地包后完全退出再开 Harness
-dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.2.7.tgz
+dsh plugin --profile desktop add -w /path/to/alien-dsh-im-feishu-1.2.14.tgz
 ```
 
 1. 打开 **设置 → 飞书机器人**  
-2. **扫码接入** 或 **手动接入**（App ID + Secret）  
+2. **接入机器人**（终端：`alien-bot-cli bot-connect`），在飞书选择新建或已有应用。原回调可能受影响，请核对后确认。无法使用官方流程时才选「改用应用凭据」。
 3. 点 **补全权限**，按上一节做完发布  
 4. 为每个机器人选好 **Harness 仓库**、**执行引擎**  
 5. 在飞书里 `@` 机器人开话题，直接派活

@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PluginConfigStore } from '../../../src/channels/feishu/plugin-config-store.mjs';
+import { StateStore } from '../../../src/channels/feishu/state-store.mjs';
+import { BotWorkspaceStore } from '../../../src/channels/shared/bot-workspace-store.mjs';
 import { MultiBotDshFeishuController } from '../../../src/channels/feishu/multi-bot-controller.mjs';
 import { normalizeFeishuVoiceConfig } from '../../../src/channels/feishu/voice-config.mjs';
 import { createFeishuRpcHandler, FEISHU_ENDPOINTS } from '../../../plugin-src/host/channels/feishu/rpc.mjs';
@@ -192,7 +194,26 @@ function callbackRepairQrUrl(appId, domain = 'feishu') {
   return `https://${host}/page/launcher?tp=sdk&clientID=${encodeURIComponent(appId)}&addons=encoded`;
 }
 
-test('QR registration separates events from card callbacks', async () => {
+test('cancel from the creation page after Feishu confirmation preserves the saved connection', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const fx = fixture({ runtimeStart: () => gate });
+  const attemptId = fx.controller.startRegistration().registration.attempt;
+  await waitFor(() => fx.registrationRuns.length === 1);
+  fx.registrationRuns[0].resolve({ client_id: 'cli_saved', client_secret: 'fixture',
+    user_info: { open_id: 'ou_owner', tenant_brand: 'feishu' } });
+  await waitFor(() => fx.controller.registrationStatus(attemptId).registration.state === 'saving');
+  try {
+    const rpc = createFeishuRpcHandler(fx.controller);
+    const result = await rpc(FEISHU_ENDPOINTS.cancelProvisioning, { attemptId });
+    assert.equal(result.value.status, 'connecting');
+  } finally { release(); }
+  await waitFor(() => fx.controller.registrationStatus(attemptId).registration.state === 'succeeded');
+  assert.equal(fx.controller.status().totals.connected, 1);
+  await fx.controller.close();
+});
+
+test('registration separates events from card callbacks', async () => {
   const fx = fixture({ createBotIds: ['bot_callbacks'] });
   const started = fx.controller.startRegistration();
   const attemptId = started.registration.attempt;
@@ -213,8 +234,8 @@ test('QR registration separates events from card callbacks', async () => {
     user_info: { open_id: 'ou_callbacks', tenant_brand: 'feishu' },
   });
   await waitFor(() => fx.controller.registrationStatus(attemptId).registration.state === 'succeeded');
-  assert.equal(fx.configStore.getBot('bot_callbacks').groupMessagePermissionGranted, true);
-  assert.equal(fx.controller.status().bots[0].groupMessagePermissionGranted, true);
+  assert.equal(fx.configStore.getBot('bot_callbacks').groupMessagePermissionGranted, false);
+  assert.equal(fx.controller.status().bots[0].groupMessagePermissionGranted, false);
   assert.equal(fx.controller.status().bots[0].groupResponseMode, 'mention');
   await fx.controller.close();
 });
@@ -597,6 +618,7 @@ test('callback repair is deduplicated per bot, records granted permissions, and 
         'im:message.group_msg.include_bot:read',
         'application:app_slash_command:read',
         'application:app_slash_command:write',
+        'docx:document:readonly', 'base:record:read', 'base:record:create',
       ],
     },
     callbacks: { items: ['card.action.trigger'] },
@@ -1155,10 +1177,25 @@ test('multiple scans create independent bots, credential refs and runtimes', asy
   assert.equal(fx.controller.status().totals.connected, 2);
 });
 
-test('scanning an existing app is idempotent and reuses its bot and secret ref', async () => {
-  const existing = bot('bot_existing', 'existing');
+test('reconnecting an existing app preserves its identity, settings, workspace and topic sessions', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-rebind-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const existing = { ...bot('bot_existing', 'existing'), groupResponseMode: 'mention',
+    groupMessagePermissionGranted: false, engineMode: { engine: 'cursor', cursorModel: 'auto' } };
+  const unrelated = bot('bot_other');
+  const spaces = await new BotWorkspaceStore(join(dir, 'spaces.json'), { defaultWorkspace: tmpdir() }).load();
+  await spaces.ensure(existing.id);
+  await spaces.setWorkspace(existing.id, dir);
+  const threads = await new StateStore(join(dir, existing.id, 'state.json')).load();
+  await threads.setSession('topic:a', 'session-a');
+  await threads.setSession('topic:b', 'session-b');
+  const seen = [];
   const fx = fixture({
-    bots: [existing],
+    bots: [existing, unrelated],
+    runtimeStart: async ({ botId }) => {
+      const state = await new StateStore(join(dir, botId, 'state.json')).load();
+      seen.push([spaces.workspaceFor(botId), state.sessionFor('topic:a'), state.sessionFor('topic:b')]);
+    },
     secrets: { [existing.secretRef]: 'old-secret' },
   });
   await fx.controller.initialize();
@@ -1170,9 +1207,13 @@ test('scanning an existing app is idempotent and reuses its bot and secret ref',
 
   assert.equal(completed.registration.state, 'succeeded');
   assert.equal(completed.registration.botId, existing.id);
-  assert.equal(fx.configStore.list().length, 1);
+  assert.equal(fx.configStore.list().length, 2);
+  assert.deepEqual(fx.configStore.getBot(unrelated.id), unrelated);
+  assert.deepEqual(fx.configStore.getBot(existing.id).engineMode, existing.engineMode);
+  assert.equal(fx.configStore.getBot(existing.id).groupMessagePermissionGranted, false);
+  assert.deepEqual(seen, [[dir, 'session-a', 'session-b'], [dir, 'session-a', 'session-b']]);
   assert.equal(fx.configStore.list()[0].secretRef, existing.secretRef);
-  assert.deepEqual(fx.configStore.list()[0].ownerOpenIds.sort(), ['ou_existing', 'ou_second_owner']);
+  assert.deepEqual(fx.configStore.list()[0].ownerOpenIds, existing.ownerOpenIds);
   assert.equal(fx.values.get(existing.secretRef), 'rotated-secret');
   assert.equal(fx.runtimes.get(existing.id).length, 2);
   assert.equal(fx.runtimes.get(existing.id)[0].stops, 1);

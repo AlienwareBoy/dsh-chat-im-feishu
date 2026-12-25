@@ -1,3 +1,5 @@
+import { avatarAddress } from './bot-avatar.mjs';
+
 function endpointFor(domain, path) {
   const origin = domain === 'lark' ? 'https://open.larksuite.com' : 'https://open.feishu.cn';
   return new URL(path, origin);
@@ -47,6 +49,7 @@ export async function verifyFeishuApp({
   const bot = botBody.bot ?? {};
   return Object.freeze({
     appId,
+    ...(avatarAddress(bot.avatar_url) ? { avatarUrl: avatarAddress(bot.avatar_url) } : {}),
     name: bot.app_name ?? bot.bot_name ?? null,
     openId: bot.open_id ?? null,
     activated: bot.activate_status ?? null,

@@ -507,28 +507,11 @@ test('the executable is usable without a bot and gives structured failures', asy
   assert.equal(JSON.parse(res.stdout).error.code, 'NO_BOUND_TURN');
   assert.ok(Object.keys(catalog).length > 35);
 });
-test('native wrapper preserves argv, upstream exit and refuses self recursion', async () => {
-  const env = {
-    PATH: process.env.PATH,
-    FEISHU_IM_BACKEND: 'native',
-    FEISHU_IM_AIDEN_BIN: process.execPath,
-  };
-  const probe = await exec(
-    process.execPath,
-    [
-      'cli/main.mjs',
-      '-e',
-      'process.stdout.write(JSON.stringify(process.argv.slice(1)));process.exitCode=17',
-      '--',
-      'two words',
-      '--literal',
-    ],
-    { env },
-  ).catch((e) => e);
-  assert.equal(probe.code, 17);
-  assert.equal(probe.stdout, '["two words","--literal"]');
-  const loop = await exec(process.execPath, ['cli/main.mjs', 'help'], {
-    env: { ...env, FEISHU_IM_AIDEN_BIN: join(process.cwd(), 'cli/main.mjs') },
-  }).catch((e) => e);
-  assert.equal(JSON.parse(loop.stdout).error.code, 'PROVIDER_RECURSION');
+test('business CLI cannot delegate to a caller-selected provider, with or without a turn', async () => {
+  for (const ticket of ['', 'untrusted']) {
+    const result=await exec(process.execPath,['cli/main.mjs','repo-admin-list'],
+      {env:{PATH:process.env.PATH,DSH_FEISHU_CLI_TICKET:ticket,FEISHU_IM_BACKEND:'native',FEISHU_IM_AIDEN_BIN:process.execPath}}).catch(e=>e);
+    assert.equal(result.code,1);
+    assert.equal(JSON.parse(result.stdout).error.code,'UNKNOWN_BACKEND');
+  }
 });

@@ -1,4 +1,5 @@
 import { RegistrationManager } from './registration-manager.mjs';
+import { WORK_RECORD_SCOPES } from './permission-guide.mjs';
 import { SLASH_COMMAND_TENANT_SCOPES } from './slash-command-registry.mjs';
 
 export const CARD_ACTION_CALLBACK = 'card.action.trigger';
@@ -121,6 +122,7 @@ export class CallbackRepairManager {
             'im:message.group_msg',
             'im:message.group_msg.include_bot:read',
             ...SLASH_COMMAND_TENANT_SCOPES,
+            ...WORK_RECORD_SCOPES,
           ],
         },
         callbacks: { items: [CARD_ACTION_CALLBACK] },

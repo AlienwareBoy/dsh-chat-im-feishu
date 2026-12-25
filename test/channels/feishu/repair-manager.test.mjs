@@ -48,6 +48,7 @@ test('CallbackRepairManager targets one real app with only the callback and requ
         'im:message.group_msg',
         'im:message.group_msg.include_bot:read',
         ...SLASH_COMMAND_TENANT_SCOPES,
+        'docx:document:readonly', 'base:record:read', 'base:record:create',
       ],
     },
     callbacks: { items: ['card.action.trigger'] },

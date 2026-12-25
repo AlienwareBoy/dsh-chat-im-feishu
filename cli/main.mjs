@@ -3,15 +3,14 @@ import { catalog, validate, fail } from './catalog.mjs';
 import { parseFlags } from './hooks/arguments.mjs';
 import { invoke } from './hooks/transport.mjs';
 import { uploadPayload, saveDownload } from './hooks/files.mjs';
-import { native } from './strategies/native.mjs';
+
 import { local } from './strategies/local.mjs';
 import { contextRun } from './strategies/process.mjs';
+import { botCreate } from './strategies/create.mjs';
 const [name = 'help', ...argv] = process.argv.slice(2);
 const print = (value) => process.stdout.write(JSON.stringify(value) + '\n');
 try {
-  if (process.env.FEISHU_IM_BACKEND === 'native')
-    process.exitCode = await native(process.argv.slice(2));
-  else if (
+  if (
     process.env.FEISHU_IM_BACKEND &&
     process.env.FEISHU_IM_BACKEND !== 'desktop'
   )
@@ -34,7 +33,9 @@ try {
     });
   } else {
     if (!Object.hasOwn(catalog, name)) fail('UNKNOWN_COMMAND');
-    if (name === 'context-run') {
+    if (name === 'bot-connect' || name === 'bot-create') {
+      print({ ok: true, data: await botCreate(argv) });
+    } else if (name === 'context-run') {
       const result = await contextRun(argv);
       print({ ok: result.code === 0, data: result });
       process.exitCode = result.code ?? 1;
