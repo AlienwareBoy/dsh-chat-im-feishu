@@ -5,6 +5,9 @@ import { captureContextEnhancementSource } from '../../shared/context-enhancemen
 import { senderOpenId } from './history.mjs';
 import { bridgeCancelPendingInteraction } from './interactions.mjs';
 import { bridgeSend } from './outbound.mjs';
+import { abortCodexRun, isCodexEngine } from '../codex-engine-runtime.mjs';
+import { t } from '../../shared/i18n.mjs';
+import { bridgeMarkStepStopRequested } from './step-render.mjs';
 
 export function bridgeCardDataSignal(bridgeCtx) {
   const timeout = AbortSignal.timeout(bridgeCtx.cardDataTimeoutMs);
@@ -21,6 +24,23 @@ export async function bridgeProcessFastCommand(bridgeCtx, event, messageId, key,
   await bridgeCtx.state.markSeen(messageId);
   bridgeCtx.status.lastMessageAt = new Date().toISOString();
   bridgeCtx.status.messagesReceived += 1;
+  if (isCodexEngine(bridgeCtx.engineMode) && /^\/stop$/iu.test(String(message.content ?? '').trim())) {
+    const stopped = abortCodexRun(bridgeCtx, key);
+    if (stopped) {
+      bridgeMarkStepStopRequested(bridgeCtx, key);
+      await Promise.allSettled([
+        bridgeCancelPendingInteraction(bridgeCtx, key),
+        bridgeCtx.approvals.closeRoute(key),
+      ]);
+    }
+    await bridgeSend(
+      bridgeCtx,
+      event.message.chat_id,
+      stopped ? t('已请求停止当前任务。') : t('当前聊天没有正在运行的任务。'),
+      { replyTo: event.message.message_id },
+    );
+    return;
+  }
   let result = await runner(
     nonEmptyString(message.content) ?? '',
     bridgeCtx.harness,

@@ -15,8 +15,10 @@ Desktop 仓库配置：`repo-account.mjs` 的 workspaceIdentity / primaryAccount
 | 要改什么 | 入口 |
 | --- | --- |
 | 收发消息、过程卡、命令、回调、沉淀、会话同步 | [Bridge 全部领域函数地图](../src/channels/feishu/bridge/README.md) |
+| Codex 本机 CLI 目录、线程与 exec | [codex-engine-runtime.mjs](../src/channels/feishu/codex-engine-runtime.mjs)：resolveCodexBin / loadCodexModelCatalog / buildCodexExecArgs / askCodex / createCodexThreadStore |
 | 两个飞书话题进入同一个 DSH 会话、首条消息与追问绑定 | [sessions-router 策略与函数地图](sessions-router/README.md) |
 | 飞书右侧聊天记录和仓库 Markdown 的排版、样式 | [浏览器页面目录](../browser/README.md) |
+| 本机工作台、会话标签、按机器人列出文件 | [app 工作台](../app/README.md) · [设计目录](../app/design/README.md) · [workbench-data.mjs](../plugin-src/host/workbench-data.mjs) · [workbench-sync.mjs](../plugin-src/host/workbench-sync.mjs) · [chat-tabs.mjs](../src/channels/feishu/chat-tabs.mjs) · [html-headers.mjs](../plugin-src/host/html-headers.mjs) |
 | 侧栏访问校验、按轮读取数据 | [Host 页面控制器](../plugin-src/host/session-view.mjs) |
 
 本目录的 index.js、client.js 是构建产物；sessions-router/ 是源码，构建时打进 Host。不要直接修改 bundle。

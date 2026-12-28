@@ -40,8 +40,10 @@ import {
 import { buildPermissionGuidePayload } from '../../../../src/channels/feishu/permission-guide.mjs';
 import {
   isFeishuEngine,
+  normalizeCodexModelOptions,
   normalizeEngineMode,
 } from '../../../../src/channels/feishu/engine-mode.mjs';
+import { loadCodexModelCatalog } from '../../../../src/channels/feishu/codex-engine-runtime.mjs';
 import { normalizeCursorApiKeyStatus } from '../../../../src/channels/feishu/cursor-api-key-shared.mjs';
 import {
   FEISHU_ENDPOINTS as FEISHU_CLIENT_ENDPOINTS,
@@ -319,6 +321,10 @@ function publicBotEntry(entry) {
     agentPreset: normalizeAgentPresetId(source.agentPreset),
     engineMode: normalizeEngineMode(source.engineMode),
     cursorApiKey: normalizeCursorApiKeyStatus(source.cursorApiKey),
+    codexModels: normalizeCodexModelOptions(source.codexModels),
+    ...(typeof source.codexCatalogHelp === 'string' && source.codexCatalogHelp.trim()
+      ? { codexCatalogHelp: source.codexCatalogHelp.trim().slice(0, 400) }
+      : {}),
     contextEnhancement: DEFAULT_CONTEXT_ENHANCEMENT_CONFIG,
     busyMessageMode: normalizeBusyMessageMode(source.busyMessageMode),
     accessPolicy: normalizeAccessPolicy(source.accessPolicy),
@@ -363,8 +369,16 @@ export async function toPublicFeishuStatus(status, { encodeQr = qrCodeDataUrl } 
     expectedRegistrationHost,
   );
   const error = publicError(source.error) ?? registration.error ?? null;
+  const catalog = await loadCodexModelCatalog().catch(() => ({
+    models: [{ id: 'auto', name: '跟随 CLI 默认' }],
+    help: '未能读取本机 Codex 模型目录。当前只能跟随 CLI 默认模型。',
+  }));
   const bots = Array.isArray(source.bots)
-    ? source.bots.map(publicBotEntry).filter(Boolean)
+    ? source.bots.map((entry) => publicBotEntry({
+      ...entry,
+      codexModels: catalog.models,
+      codexCatalogHelp: catalog.help,
+    })).filter(Boolean)
     : [];
 
   const snapshot = {

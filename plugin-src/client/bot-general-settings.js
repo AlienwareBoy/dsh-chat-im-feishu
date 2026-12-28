@@ -14,7 +14,7 @@ function settingsFromResult(result, botId) {
 export function BotGeneralSettingsPage({ account, rpcCall }) {
   const modeId = React.useId();
   const [settings, setSettings] = React.useState(() => ({
-    busyMessageMode: 'queue',
+    busyMessageMode: 'steer',
   }));
   const [savedSettings, setSavedSettings] = React.useState(null);
   const [busy, setBusy] = React.useState(false);

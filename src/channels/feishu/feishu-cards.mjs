@@ -21,6 +21,7 @@ import {
   cursorModelOptions,
   deepseekModelOptionsFromCatalog,
   engineModeSummary,
+  normalizeCodexModelOptions,
   normalizeEngineMode,
 } from './engine-mode.mjs';
 
@@ -441,19 +442,22 @@ export function presetCard(catalog) {
 // ── Engine / mode card (`/mode`) ───────────────────────────────────────────
 
 /**
- * Dual-engine picker: DeepSeek (Harness flash/pro + reasoning) or Cursor
- * (auto / grok / composer…). Dropdown changes only refresh draft state;
- * Confirm / Close fire explicit callbacks.
+ * Engine picker: DeepSeek (Harness flash/pro + reasoning), Cursor
+ * (auto / grok / composer…), or Codex (CLI catalog + auto).
+ * Dropdown changes only refresh draft state; Confirm / Close fire callbacks.
  */
 export function modeCard({
   draft,
   catalog = null,
+  codexCatalog = null,
+  codexCatalogHelp = null,
 } = {}) {
   const mode = normalizeEngineMode(draft);
   const engine = mode.engine;
   const engineOptions = [
     { value: FEISHU_ENGINES.DEEPSEEK, text: 'DeepSeek' },
     { value: FEISHU_ENGINES.CURSOR, text: 'Cursor（Grok Build）' },
+    { value: FEISHU_ENGINES.CODEX, text: 'Codex' },
   ].map((entry) => ({
     text: { tag: 'plain_text', content: `${entry.value === engine ? '✓ ' : ''}${entry.text}` },
     value: entry.value,
@@ -461,13 +465,17 @@ export function modeCard({
 
   const modelRows = engine === FEISHU_ENGINES.CURSOR
     ? cursorModelOptions()
-    : deepseekModelOptionsFromCatalog(catalog);
+    : engine === FEISHU_ENGINES.CODEX
+      ? normalizeCodexModelOptions(codexCatalog ?? draft?.codexCatalog)
+      : deepseekModelOptionsFromCatalog(catalog);
   const selectedModelId = engine === FEISHU_ENGINES.CURSOR
     ? (mode.cursorModel || 'auto')
-    : (draft?.deepseekModelId
-      ?? (catalog?.current ? `${catalog.current.provider}/${catalog.current.model}` : null)
-      ?? modelRows[0]?.id
-      ?? null);
+    : engine === FEISHU_ENGINES.CODEX
+      ? (mode.codexModel || 'auto')
+      : (draft?.deepseekModelId
+        ?? (catalog?.current ? `${catalog.current.provider}/${catalog.current.model}` : null)
+        ?? modelRows[0]?.id
+        ?? null);
 
   const modelOptions = modelRows.slice(0, 30).map((entry) => ({
     text: {
@@ -495,6 +503,7 @@ export function modeCard({
         reasoningEffort: currentEffort && currentEffort !== REASONING_DEFAULT_SENTINEL
           ? currentEffort
           : null,
+        codexCatalog: modelRows,
       })}`),
     },
     { tag: 'div', text: markdown('先选引擎，再选模型；DeepSeek 还可选思考等级。点「确认」才生效。') },
@@ -523,7 +532,17 @@ export function modeCard({
       tag: 'div',
       text: markdown(engine === FEISHU_ENGINES.DEEPSEEK
         ? '当前没有可用的 DeepSeek 模型目录，请先确认 Harness 模型配置。'
-        : '当前没有可用的 Cursor 模型。'),
+        : engine === FEISHU_ENGINES.CODEX
+          ? (codexCatalogHelp || '当前没有可用的 Codex 模型。将跟随 CLI 默认模型。')
+          : '当前没有可用的 Cursor 模型。'),
+    });
+  }
+
+  if (engine === FEISHU_ENGINES.CODEX) {
+    elements.push({
+      tag: 'div',
+      text: markdown(codexCatalogHelp
+        || 'Codex 使用本机已登录 CLI 与所选模型，只读访问当前 Harness 仓库，独立于 Harness 会话。'),
     });
   }
 
@@ -699,7 +718,7 @@ export function menuHelpText() {
     '🤖 Alien Buddy 命令',
     '',
     '`/menu` 或 `/m` — 打开功能菜单',
-    '`/mode` — 切换引擎与模型（DeepSeek / Cursor）',
+    '`/mode` — 切换引擎与模型（DeepSeek / Cursor / Codex）',
     '`/new` — 开启全新会话',
     '`/reset` — 重置当前会话上下文（保留会话编号）',
     '`/clear` — 清空当前会话上下文',
@@ -721,7 +740,7 @@ export function menuHelpText() {
 const HELP_CARD_FEATURES = [
   '**📋 常用能力**',
   '',
-  '1. `/mode` — 切换 DeepSeek / Cursor 引擎与模型',
+  '1. `/mode` — 切换 DeepSeek / Cursor / Codex 引擎与模型',
   '2. `/new` — 开启全新会话',
   '3. `/ws` — 查看或切换 Harness 仓库（工作区）',
   '4. `/ls` · `/go` — 列出 / 切换本聊天会话',
@@ -733,7 +752,7 @@ const HELP_TEXT_COMMANDS = [
   '**⌨️ 文本命令**',
   '',
   '`/m` 或 `/menu` — 打开功能菜单',
-  '`/mode` — 切换引擎与模型（DeepSeek / Cursor）',
+  '`/mode` — 切换引擎与模型（DeepSeek / Cursor / Codex）',
   '`/new` — 开启全新会话',
   '`/reset` — 重置当前会话上下文（保留会话编号）',
   '`/clear` — 清空当前会话上下文',

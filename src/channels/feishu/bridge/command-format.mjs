@@ -62,6 +62,21 @@ export function isBareMentionMessage(event) {
   return !String(extractText(event) ?? '').trim();
 }
 
+/**
+ * A later message in a Feishu topic carries thread_id plus the topic parent or
+ * root. That structural link is not a user quote, so a busy follow-up can steer
+ * into the turn already running in the same topic.
+ */
+export function isFeishuTopicFollowUp(event) {
+  const message = event?.message;
+  const threadId = nonEmptyString(message?.thread_id);
+  const messageId = nonEmptyString(message?.message_id);
+  if (!threadId || !messageId) return false;
+  const parentId = nonEmptyString(message?.parent_id);
+  const rootId = nonEmptyString(message?.root_id);
+  return Boolean(parentId || (rootId && rootId !== messageId));
+}
+
 /** Canonical workspace/session help advertised by every bridge family. */
 export const WORKSPACE_HELP_LINES = [
   '/workspace 工作区序号或绝对路径  切换工作区',

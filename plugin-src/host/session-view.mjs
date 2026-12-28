@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {readCitedDoc} from '../../src/channels/feishu/cited-docs.mjs';
 import {homePath,renderHome} from '../../browser/home.mjs';
 import {page,renderConversation,renderDocument} from '../../browser/pages.mjs';
+import { HTML_PAGE_HEADERS } from './html-headers.mjs';
 export {renderConversation};
 const path='/alien-buddy/conversation';
 // Credentials stay server-side. A per-browser nonce binds the one-time state to
@@ -16,7 +17,7 @@ function cache() {
   const get=k=>{const v=map.get(k);if(v && v.until>Date.now())return v;map.delete(k);};
   return {get,remove:k=>map.delete(k),set(k,v){for(const key of map.keys())get(key);if(map.size>=1024)map.delete(map.keys().next().value);map.set(k,v);}};
 }
-export function installView(ctx, resolveBot, fetcher=fetch, relay) {
+export function installView(ctx, resolveBot, fetcher=fetch, relay, loadWorkbench=null) {
   let web;
   const pending=cache(), viewers=cache();
   const credsDomain=s=>s.domain==='lark'?'larksuite.com':'feishu.cn';
@@ -24,7 +25,7 @@ export function installView(ctx, resolveBot, fetcher=fetch, relay) {
     web=c.webServer;
     relay?.bindView?.(()=>localOrigin(web)).catch(()=>{});
     const handle=async(req,res)=>{
-      const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"};
+      const headers={...HTML_PAGE_HEADERS};
       const reply=(status,html)=>{res.writeHead(status,{...headers,'Content-Type':'text/html; charset=utf-8'});res.end(html);};
       const redirect=(location,cookies)=>{res.writeHead(303,{...headers,Location:location,'Set-Cookie':cookies});res.end();};
       try{
@@ -35,7 +36,9 @@ export function installView(ctx, resolveBot, fetcher=fetch, relay) {
         if(url.pathname===homePath){
           const back=new URL(path,origin);
           for(const key of ['bot','round'])if(q.get(key))back.searchParams.set(key,q.get(key));
-          return reply(200,renderHome({conversation:back.searchParams.size===2?back.pathname+back.search+'#current':null}));
+          const data=loadWorkbench?await loadWorkbench({botId:q.get('bot'),section:q.get('section'),file:q.get('file')}):{};
+          if(back.searchParams.size===2)data.conversation=back.pathname+back.search+'#current';
+          return reply(200,renderHome(data));
         }
         if(url.pathname===callbackPath){
           const state=q.get('state'), p=pending.get(state);

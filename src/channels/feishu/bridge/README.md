@@ -24,6 +24,7 @@
 - [isFeishuLocalCommand](command-format.mjs#L6) — 命令识别：is feishu local command
 - [isBareMentionMenuRequest](command-format.mjs#L34) — A p2p text message that is nothing but a mention of the bot
 - [isBareMentionMessage](command-format.mjs#L56) — A message that is nothing but a mention of the bot, with no body of its own
+- [isFeishuTopicFollowUp](command-format.mjs#L70) — A later topic message whose parent or root is the structural thread link, not a user quote
 
 ## 投递与回调解析 · [format](format.mjs)
 
@@ -70,17 +71,18 @@
 
 ## 引擎配置与会话创建 · [engine](engine.mjs)
 
-- [bridgeSetGroupResponseMode](engine.mjs#L9) — 引擎配置与会话创建：set group response mode
-- [bridgeSetMentionTopicReply](engine.mjs#L13) — 引擎配置与会话创建：set mention topic reply
-- [bridgeSetMenuOnNew](engine.mjs#L17) — 引擎配置与会话创建：set menu on new
-- [bridgeSetStepPush](engine.mjs#L21) — 引擎配置与会话创建：set step push
-- [bridgeSetStepPushMode](engine.mjs#L25) — 引擎配置与会话创建：set step push mode
-- [bridgeSetEngineMode](engine.mjs#L29) — 引擎配置与会话创建：set engine mode
-- [bridgeWorkspaceCwdFor](engine.mjs#L45) — 引擎配置与会话创建：workspace cwd for
-- [bridgeAskWithConfiguredEngine](engine.mjs#L61) — DeepSeek → Harness ask; Cursor → local @cursor/sdk Agent.send
-- [bridgeStartEngineConversation](engine.mjs#L160) — 引擎配置与会话创建：start engine conversation
-- [bridgeSetVoice](engine.mjs#L187) — 引擎配置与会话创建：set voice
-- [bridgeGetStepPushMode](engine.mjs#L191) — 引擎配置与会话创建：get step push mode
+- [bridgeSetGroupResponseMode](engine.mjs#L16) — 引擎配置与会话创建：set group response mode
+- [bridgeSetMentionTopicReply](engine.mjs#L20) — 引擎配置与会话创建：set mention topic reply
+- [bridgeSetMenuOnNew](engine.mjs#L24) — 引擎配置与会话创建：set menu on new
+- [bridgeSetStepPush](engine.mjs#L28) — 引擎配置与会话创建：set step push
+- [bridgeSetStepPushMode](engine.mjs#L32) — 引擎配置与会话创建：set step push mode
+- [bridgeSetEngineMode](engine.mjs#L51) — 引擎配置与会话创建：set engine mode
+- [bridgeWorkspaceCwdFor](engine.mjs#L63) — 引擎配置与会话创建：workspace cwd for
+- [bridgeAskWithConfiguredEngine](engine.mjs#L166) — DeepSeek → Harness ask; Cursor → local @cursor/sdk; Codex → local CLI
+- [bridgeStartEngineConversation](engine.mjs#L268) — 引擎配置与会话创建：start engine conversation
+- [bridgeSetVoice](engine.mjs#L315) — 引擎配置与会话创建：set voice
+- [bridgeGetStepPushMode](engine.mjs#L319) — 引擎配置与会话创建：get step push mode
+- Codex runtime：[resolveCodexBin](../codex-engine-runtime.mjs) / [loadCodexModelCatalog](../codex-engine-runtime.mjs) / [askCodex](../codex-engine-runtime.mjs) / [createCodexThreadStore](../codex-engine-runtime.mjs)
 
 ## 入站话题与回复锚点 · [topic-binding](topic-binding.mjs)
 
@@ -101,9 +103,9 @@
 
 ## 接收消息与排队分流 · [inbound](inbound.mjs)
 
-- [bridgeAccept](inbound.mjs#L34) — 接收消息与排队分流：accept
-- [bridgeCaptureGroupHistoryThenAccept](inbound.mjs#L39) — 接收消息与排队分流：capture group history then accept
-- [bridgeAcceptInbound](inbound.mjs#L77) — 接收消息与排队分流：accept inbound
+- [bridgeAccept](inbound.mjs#L35) — 接收消息与排队分流：accept
+- [bridgeCaptureGroupHistoryThenAccept](inbound.mjs#L40) — 接收消息与排队分流：capture group history then accept
+- [bridgeAcceptInbound](inbound.mjs#L78) — 接收消息与排队分流：accept inbound
 
 ## 访问结果、队列与错误收尾 · [message-queue](message-queue.mjs)
 
@@ -118,9 +120,9 @@
 
 ## 快速命令处理 · [fast-command](fast-command.mjs)
 
-- [bridgeCardDataSignal](fast-command.mjs#L9) — 快速命令处理：card data signal
-- [bridgeHasPendingInteraction](fast-command.mjs#L14) — 快速命令处理：has pending interaction
-- [bridgeProcessFastCommand](fast-command.mjs#L18) — 快速命令处理：process fast command
+- [bridgeCardDataSignal](fast-command.mjs#L12) — 快速命令处理：card data signal
+- [bridgeHasPendingInteraction](fast-command.mjs#L17) — 快速命令处理：has pending interaction
+- [bridgeProcessFastCommand](fast-command.mjs#L21) — 快速命令处理：process fast command；Codex 进行中的 `/stop` 会中止当前 CLI 进程
 
 ## 分派命令或执行对话 · [dispatch](dispatch.mjs)
 
@@ -170,7 +172,7 @@
 - [bridgeMemoryAction](result-memory.mjs#L50) — 结果记录、沉淀与收件人：memory action
 - [bridgeUpdateAlienResult](result-memory.mjs#L96) — 结果记录、沉淀与收件人：update alien result
 - [bridgeNotifyAlienRecipient](result-memory.mjs#L120) — 结果记录、沉淀与收件人：notify alien recipient
-- [bridgeRememberVerifiedChatMember](result-memory.mjs#L168) — 结果记录、沉淀与收件人：remember verified chat member
+- [bridgeRememberVerifiedChatMember](result-memory.mjs#L172) — 结果记录、沉淀与收件人：remember verified chat member
 
 ## 结果卡投递与加急 · [result-delivery](result-delivery.mjs)
 
@@ -194,29 +196,29 @@
 
 ## 引擎、模型与预设草稿 · [model-settings](model-settings.mjs)
 
-- [bridgeShowPresetCard](model-settings.mjs#L12) — Fetch the preset catalog and show the preset selection card.
-- [bridgeShowModelCard](model-settings.mjs#L27) — Fetch the model catalog and show the model selection card.
-- [bridgeLoadModelCatalog](model-settings.mjs#L36) — 引擎、模型与预设草稿：load model catalog
-- [bridgeSeedModeDraft](model-settings.mjs#L49) — 引擎、模型与预设草稿：seed mode draft
-- [bridgeShowModeCard](model-settings.mjs#L61) — 引擎、模型与预设草稿：show mode card
-- [bridgeHandleModeDraft](model-settings.mjs#L81) — 引擎、模型与预设草稿：handle mode draft
-- [bridgeConfirmModeCard](model-settings.mjs#L110) — 引擎、模型与预设草稿：confirm mode card
-- [bridgeCloseModeCard](model-settings.mjs#L204) — 引擎、模型与预设草稿：close mode card
+- [bridgeShowPresetCard](model-settings.mjs#L13) — Fetch the preset catalog and show the preset selection card.
+- [bridgeShowModelCard](model-settings.mjs#L28) — Fetch the model catalog and show the model selection card.
+- [bridgeLoadModelCatalog](model-settings.mjs#L37) — 引擎、模型与预设草稿：load model catalog
+- [bridgeSeedModeDraft](model-settings.mjs#L50) — 引擎、模型与预设草稿：seed mode draft
+- [bridgeShowModeCard](model-settings.mjs#L64) — 引擎、模型与预设草稿：show mode card
+- [bridgeHandleModeDraft](model-settings.mjs#L98) — 引擎、模型与预设草稿：handle mode draft
+- [bridgeConfirmModeCard](model-settings.mjs#L134) — 引擎、模型与预设草稿：confirm mode card
+- [bridgeCloseModeCard](model-settings.mjs#L235) — 引擎、模型与预设草稿：close mode card
 
 ## 状态、停止、插话与模型选择 · [controls](controls.mjs)
 
-- [bridgeShowStatusText](controls.mjs#L23) — Gather system status and show the status card.
-- [bridgeShowStatusCard](controls.mjs#L51) — 状态、停止、插话与模型选择：show status card
-- [bridgeShowHelpCard](controls.mjs#L106) — Show the help card with all command descriptions.
-- [bridgeHandleCompact](controls.mjs#L117) — Run the /compact command and show the result.
-- [bridgeHandleClear](controls.mjs#L129) — Run /clear while retaining the current Session binding
-- [bridgeHandleStop](controls.mjs#L147) — Stop the running task in the bound session (mirrors `/stop`).
-- [bridgeShowSteerCard](controls.mjs#L171) — Show the steer card (quick-select dropdown + free-text input).
-- [bridgeSendSteer](controls.mjs#L180) — Send a steer instruction to the bound session (mirrors `/steer <text>`).
-- [bridgeHandlePresetDefault](controls.mjs#L210) — Reset the preset to follow the Host default.
-- [bridgeHandlePresetSelect](controls.mjs#L232) — Handle preset selection from the preset dropdown.
-- [bridgeHandleReasoningSelect](controls.mjs#L261) — Handle model selection from the model dropdown
-- [bridgeHandleModelSelect](controls.mjs#L283) — 状态、停止、插话与模型选择：handle model select
+- [bridgeShowStatusText](controls.mjs#L24) — Gather system status and show the status card.
+- [bridgeShowStatusCard](controls.mjs#L52) — 状态、停止、插话与模型选择：show status card
+- [bridgeShowHelpCard](controls.mjs#L107) — Show the help card with all command descriptions.
+- [bridgeHandleCompact](controls.mjs#L118) — Run the /compact command and show the result.
+- [bridgeHandleClear](controls.mjs#L130) — Run /clear while retaining the current Session binding
+- [bridgeHandleStop](controls.mjs#L148) — Stop the running task in the bound session (mirrors `/stop`); Codex aborts the in-flight CLI turn.
+- [bridgeShowSteerCard](controls.mjs#L189) — Show the steer card (quick-select dropdown + free-text input).
+- [bridgeSendSteer](controls.mjs#L198) — Send a steer instruction to the bound session (mirrors `/steer <text>`).
+- [bridgeHandlePresetDefault](controls.mjs#L228) — Reset the preset to follow the Host default.
+- [bridgeHandlePresetSelect](controls.mjs#L250) — Handle preset selection from the preset dropdown.
+- [bridgeHandleReasoningSelect](controls.mjs#L279) — Handle model selection from the model dropdown
+- [bridgeHandleModelSelect](controls.mjs#L301) — 状态、停止、插话与模型选择：handle model select
 
 ## 延期任务结果投递 · [deferred](deferred.mjs)
 
@@ -363,4 +365,4 @@
 
 ## 每机器人状态 · [state](state.mjs)
 
-- [createState](state.mjs#L7) — 每机器人状态：create state
+- [createState](state.mjs#L8) — 每机器人状态：create state

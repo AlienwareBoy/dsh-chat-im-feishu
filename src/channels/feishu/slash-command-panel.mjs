@@ -30,7 +30,7 @@ export const SLASH_COMMAND_MANIFEST = Object.freeze([
   { command: 'ws', icon: 'folder_outlined', default: '查看并切换工作区', en_us: 'View and switch workspace' },
   { command: 'ls', icon: 'chat-ai_outlined', default: '列出本聊天使用过的会话', en_us: "List this chat's sessions" },
   { command: 'go', icon: 'chat-ai_outlined', default: '切换到指定编号的会话', en_us: 'Switch to a session by number' },
-  { command: 'mode', icon: 'ai-agent_outlined', default: '切换引擎与模型（DeepSeek / Cursor）', en_us: 'Switch engine and model (DeepSeek / Cursor)' },
+  { command: 'mode', icon: 'ai-agent_outlined', default: '切换引擎与模型（DeepSeek / Cursor / Codex）', en_us: 'Switch engine and model (DeepSeek / Cursor / Codex)' },
   { command: 'stop', icon: 'clear_outlined', default: '停止当前任务', en_us: 'Stop the current task' },
   { command: 'steer', icon: 'promptword_outlined', default: '给当前任务补充指令', en_us: 'Send additional instructions to the current task' },
   { command: 'version', icon: 'ai-functions_outlined', default: '查看插件版本', en_us: 'Show the plugin version' },

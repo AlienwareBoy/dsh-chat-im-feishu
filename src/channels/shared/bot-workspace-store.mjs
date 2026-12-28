@@ -383,7 +383,7 @@ function normalizeDocument(value) {
   if (value.busyMessageModes && typeof value.busyMessageModes === 'object'
     && !Array.isArray(value.busyMessageModes)) {
     for (const [id, mode] of Object.entries(value.busyMessageModes)) {
-      if (Object.hasOwn(workspaces, id) && mode === 'steer') busyMessageModes[id] = mode;
+      if (Object.hasOwn(workspaces, id) && (mode === 'steer' || mode === 'queue')) busyMessageModes[id] = mode;
     }
   }
   // A damaged switch set must not take the bot's workspace or preset with it:
@@ -1197,7 +1197,9 @@ export class BotWorkspaceStore {
         throw error;
       }
       const next = { ...this.#busyMessageModes };
-      if (mode === 'steer') next[id] = mode;
+      // Steer is the default, so only an explicit queue choice needs a record.
+      // Keeping steer on disk still reads correctly and survives a later default change.
+      if (mode === 'queue') next[id] = mode;
       else delete next[id];
       // Publish only after the same atomic write used by the other bot settings.
       await this.#persist(this.#contextEnhancement, this.#deliveryTargets,
@@ -2138,7 +2140,7 @@ export function createBotWorkspaceScope(
         };
       }
       if (property === 'currentBusyMessageMode') {
-        return () => isCurrentScope() ? workspaces.busyMessageModeFor(botId) : 'queue';
+        return () => isCurrentScope() ? workspaces.busyMessageModeFor(botId) : 'steer';
       }
       if (property === 'currentReplyContent') {
         return () => (isCurrentScope()

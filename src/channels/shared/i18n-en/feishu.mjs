@@ -59,6 +59,10 @@ export default {
   '已新建 Cursor 会话。': 'A new Cursor session has been created.',
   '已开启全新 Cursor 会话（{model}）。直接发消息即可。':
     'A new Cursor session ({model}) has started. Just send a message.',
+  '正在创建 Codex 会话（{model}）…': 'Creating a Codex session ({model})…',
+  '已新建 Codex 会话。': 'A new Codex session has been created.',
+  '已开启全新 Codex 会话（{model}）。直接发消息即可。':
+    'A new Codex session ({model}) has started. Just send a message.',
   '确认': 'Confirm',
   '关闭': 'Close',
 
@@ -438,15 +442,15 @@ export default {
   '初始化用户凭证': 'Initializing credentials',
   '启动 Agent': 'Starting Agent',
   '思考中': 'Thinking',
-  '**📋 常用能力**\n\n1. `/mode` — 切换 DeepSeek / Cursor 引擎与模型\n2. `/new` — 开启全新会话\n3. `/ws` — 查看或切换 Harness 仓库（工作区）\n4. `/ls` · `/go` — 列出 / 切换本聊天会话\n5. `/stop` · `/steer` — 停止任务或补充指令\n6. `/status` · `/repair` · `/version` — 状态、补全权限、版本':
-    '**📋 Essentials**\n\n1. `/mode` — switch DeepSeek / Cursor engine and model\n2. `/new` — start a fresh session\n3. `/ws` — view or switch the Harness workspace\n4. `/ls` · `/go` — list / switch sessions in this chat\n5. `/stop` · `/steer` — stop a task or steer it\n6. `/status` · `/repair` · `/version` — status, permission repair, version',
-  '**⌨️ 文本命令**\n\n`/m` 或 `/menu` — 打开功能菜单\n`/mode` — 切换引擎与模型（DeepSeek / Cursor）\n`/new` — 开启全新会话\n`/reset` — 重置当前会话上下文（保留会话编号）\n`/clear` — 清空当前会话上下文\n`/ws` — 查看并切换工作区\n`/ls` — 列出本聊天使用过的会话\n`/go 编号` — 切换到指定会话\n`/stop` — 停止当前任务\n`/steer 指令` — 给当前任务补充指令\n`/status` — 查看连接状态\n`/help` — 查看本帮助\n`/version` — 查看插件版本\n`/repair` — 补全飞书权限与卡片回调（仅私聊）':
-    '**⌨️ Text commands**\n\n`/m` or `/menu` — open the feature menu\n`/mode` — switch engine and model (DeepSeek / Cursor)\n`/new` — start a fresh session\n`/reset` — reset the current session context (keep the number)\n`/clear` — clear the current session context\n`/ws` — view and switch workspace\n`/ls` — list sessions used in this chat\n`/go N` — switch to a session by number\n`/stop` — stop the current task\n`/steer INSTRUCTION` — steer the current task\n`/status` — show connection status\n`/help` — show this help\n`/version` — show plugin version\n`/repair` — complete Feishu permissions and card callback (DMs only)',
+  '**📋 常用能力**\n\n1. `/mode` — 切换 DeepSeek / Cursor / Codex 引擎与模型\n2. `/new` — 开启全新会话\n3. `/ws` — 查看或切换 Harness 仓库（工作区）\n4. `/ls` · `/go` — 列出 / 切换本聊天会话\n5. `/stop` · `/steer` — 停止任务或补充指令\n6. `/status` · `/repair` · `/version` — 状态、补全权限、版本':
+    '**📋 Essentials**\n\n1. `/mode` — switch DeepSeek / Cursor / Codex engine and model\n2. `/new` — start a fresh session\n3. `/ws` — view or switch the Harness workspace\n4. `/ls` · `/go` — list / switch sessions in this chat\n5. `/stop` · `/steer` — stop a task or steer it\n6. `/status` · `/repair` · `/version` — status, permission repair, version',
+  '**⌨️ 文本命令**\n\n`/m` 或 `/menu` — 打开功能菜单\n`/mode` — 切换引擎与模型（DeepSeek / Cursor / Codex）\n`/new` — 开启全新会话\n`/reset` — 重置当前会话上下文（保留会话编号）\n`/clear` — 清空当前会话上下文\n`/ws` — 查看并切换工作区\n`/ls` — 列出本聊天使用过的会话\n`/go 编号` — 切换到指定会话\n`/stop` — 停止当前任务\n`/steer 指令` — 给当前任务补充指令\n`/status` — 查看连接状态\n`/help` — 查看本帮助\n`/version` — 查看插件版本\n`/repair` — 补全飞书权限与卡片回调（仅私聊）':
+    '**⌨️ Text commands**\n\n`/m` or `/menu` — open the feature menu\n`/mode` — switch engine and model (DeepSeek / Cursor / Codex)\n`/new` — start a fresh session\n`/reset` — reset the current session context (keep the number)\n`/clear` — clear the current session context\n`/ws` — view and switch workspace\n`/ls` — list sessions used in this chat\n`/go N` — switch to a session by number\n`/stop` — stop the current task\n`/steer INSTRUCTION` — steer the current task\n`/status` — show connection status\n`/help` — show this help\n`/version` — show plugin version\n`/repair` — complete Feishu permissions and card callback (DMs only)',
   '**💡 数字兜底**\n回复数字快速操作：\n**1**工作区 · **2**新会话 · **3**会话列表 · **4**状态 · **5**补全权限 · **6**帮助':
     '**💡 Number fallback**\nReply with a number for a quick action:\n**1** Workspace · **2** New session · **3** Sessions · **4** Status · **5** Repair permissions · **6** Help',
   '🤖 Alien Buddy 命令': '🤖 Alien Buddy commands',
   '`/menu` 或 `/m` — 打开功能菜单': '`/menu` or `/m` — open the feature menu',
-  '`/mode` — 切换引擎与模型（DeepSeek / Cursor）': '`/mode` — switch engine and model (DeepSeek / Cursor)',
+  '`/mode` — 切换引擎与模型（DeepSeek / Cursor / Codex）': '`/mode` — switch engine and model (DeepSeek / Cursor / Codex)',
   '`/new` — 开启全新会话': '`/new` — start a fresh session',
   '`/reset` — 重置当前会话上下文（保留会话编号）': '`/reset` — reset the current session context (keep the number)',
   '`/clear` — 清空当前会话上下文': '`/clear` — clear the current session context',

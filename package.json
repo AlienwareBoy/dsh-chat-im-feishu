@@ -41,6 +41,7 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "app",
     "browser",
     "cli",
     "docs/bot-cli.md",

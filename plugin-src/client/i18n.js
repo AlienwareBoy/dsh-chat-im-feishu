@@ -844,6 +844,10 @@ const EN = Object.freeze({
     'Cursor runs via local @cursor/sdk, not DeepSeek Harness sessions: the Desktop left session pane and DSH will not show its thinking/tools; Feishu still gets a light process card and the final answer.',
   'DeepSeek 走 Harness 模型与会话：左侧会话区与 DSH 可看到正常回合过程。':
     'DeepSeek uses Harness models and sessions: the left session pane and DSH show the normal turn.',
+  'Codex 使用本机已登录 CLI 与所选模型，只读访问当前 Harness 仓库，独立于 Harness 会话。Desktop 左侧与 DSH 看不到思考/工具过程；飞书仍有轻量过程卡和最终答案。':
+    'Codex uses the local logged-in CLI and the selected model, with read-only access to the current Harness repository, independent of the Harness session. The Desktop left pane and DSH will not show thinking or tools; Feishu still gets a light process card and the final answer.',
+  'Codex 模型': 'Codex model',
+  '跟随 CLI 默认': 'Follow CLI default',
   'DeepSeek（Harness 模型）': 'DeepSeek (Harness models)',
   'Cursor 模型': 'Cursor model',
   'DeepSeek 模式下，具体模型与思考强度请用上方「模型」设置；也可在飞书发送 /mode。': 'In DeepSeek mode, set the model and reasoning effort above; or send /mode in Feishu.',

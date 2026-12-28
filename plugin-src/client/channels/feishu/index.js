@@ -567,6 +567,8 @@ export function BotCard({
             value: connection.engineMode,
             model: connection.model,
             cursorApiKey: connection.cursorApiKey,
+            codexModels: connection.codexModels,
+            codexCatalogHelp: connection.codexCatalogHelp,
             disabled: Boolean(busy),
             onSave: onEngineModeSave,
             onModelSave: onModelSave,

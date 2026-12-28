@@ -42,11 +42,19 @@ export async function steerMessage(text, harness, state, key, {
   signal, control, enhancement, pendingInteraction = false,
 } = {}) {
   if (pendingInteraction) return false;
-  const session = boundSession(harness, state, key);
-  if (!session) return false;
-  if (typeof session.steerActiveTurn !== 'function') {
-    throw new TypeError('Harness session does not support steering active turns');
+  let session;
+  try {
+    session = boundSession(harness, state, key);
+  } catch (error) {
+    // A harness that cannot open a workspace session has not accepted the
+    // follow-up. Ordinary messages then continue as a normal turn.
+    if (error instanceof TypeError) return false;
+    throw error;
   }
+  if (!session) return false;
+  // No steering entry means this turn cannot absorb the follow-up. The caller
+  // then starts or queues an ordinary turn instead of dropping the message.
+  if (typeof session.steerActiveTurn !== 'function') return false;
   const steering = enhancement
     ? enhanceContextContent(text, enhancement.snapshot, enhancement.source)
     : text;

@@ -1,7 +1,7 @@
 export const SET_MESSAGE_MODE_ENDPOINT = 'bot.message-mode.set';
 
 export function normalizeBusyMessageMode(value) {
-  return value === 'steer' ? 'steer' : 'queue';
+  return value === 'queue' ? 'queue' : 'steer';
 }
 
 export function validateBusyMessageMode(value) {

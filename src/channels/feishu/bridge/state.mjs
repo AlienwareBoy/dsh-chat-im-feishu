@@ -3,6 +3,7 @@ import { BatchInputManager } from '../../shared/batch-input.mjs';
 import { FEISHU_STEP_PUSH_MODES } from '../step-push-mode.mjs';
 import { normalizeEngineMode } from '../engine-mode.mjs';
 import { createCursorAgentStore } from '../cursor-engine-runtime.mjs';
+import { createCodexThreadStore } from '../codex-engine-runtime.mjs';
 
 export function createState(owner) {
   return {
@@ -81,12 +82,16 @@ export function createState(owner) {
     stepPush: true,
     /** Fixed product mode; legacy post / live_cot settings are ignored. */
     stepPushMode: FEISHU_STEP_PUSH_MODES.STREAMING_CARD,
-    /** Bot engine preference: DeepSeek (Harness) or Cursor. */
+    /** Bot engine preference: DeepSeek (Harness), Cursor, or Codex. */
     engineMode: normalizeEngineMode(null),
     /** Persist engine preference through the Host config store. */
     onEngineModeSave: null,
     /** Durable Cursor agent ids per conversation (Grok Build path). */
     cursorAgents: createCursorAgentStore(),
+    /** Durable Codex thread ids per conversation (local CLI path). */
+    codexThreads: createCodexThreadStore(),
+    /** In-flight Codex AbortControllers: conversation key → controller. */
+    codexRuns: new Map(),
     /** Optional async () => ({ key } | null) for Cursor API key resolution. */
     getCursorApiKey: null,
     /** Per-conversation step push state: key → { lastSentAt, count, breakerLogged }. */

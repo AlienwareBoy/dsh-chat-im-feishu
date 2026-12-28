@@ -151,18 +151,22 @@ export async function bridgeNotifyAlienRecipient(bridgeCtx, record, replyTo) {
   await bridgeUpdateAlienResult(bridgeCtx, record);
   record.notificationAttempted = true;
   await bridgeCtx.results.put(record);
-  // Native text @ so the requester (esp. another bot) receives im.message.receive_v1.
-  const response = await bridgeCardRequest(bridgeCtx, 'recipient mention', () => bridgeCtx.client.im.v1.message.reply({
-    path: { message_id: replyTo },
-    data: { msg_type: 'text',
-      content: JSON.stringify({
-        text: `<at user_id="${record.recipient.id}"></at> ${t('任务已完成')}`,
-      }),
-      ...(bridgeReplyInThreadFor(bridgeCtx, replyTo) ? { reply_in_thread: true } : {}) },
-  }));
-  if (response?.code && response.code !== 0) throw new Error('Recipient mention failed');
-  record.notificationMessageId = response?.data?.message_id ?? null;
-  await bridgeCtx.results.put(record);
+  // Humans already see the result card. The extra @ text is only so another
+  // bot receives im.message.receive_v1; sending it to a person looks like a
+  // second completion message.
+  if (record.recipient.type === 'bot') {
+    const response = await bridgeCardRequest(bridgeCtx, 'recipient mention', () => bridgeCtx.client.im.v1.message.reply({
+      path: { message_id: replyTo },
+      data: { msg_type: 'text',
+        content: JSON.stringify({
+          text: `<at user_id="${record.recipient.id}"></at> ${t('任务已完成')}`,
+        }),
+        ...(bridgeReplyInThreadFor(bridgeCtx, replyTo) ? { reply_in_thread: true } : {}) },
+    }));
+    if (response?.code && response.code !== 0) throw new Error('Recipient mention failed');
+    record.notificationMessageId = response?.data?.message_id ?? null;
+    await bridgeCtx.results.put(record);
+  }
 }
 
 export function bridgeRememberVerifiedChatMember(bridgeCtx, cacheKey, member) {

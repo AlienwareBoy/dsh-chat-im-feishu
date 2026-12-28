@@ -270,7 +270,8 @@ for (const type of ['bot', 'user']) {
         ensureRunning: async () => true,
         workspaceSession: () => ({ sessionExists: async () => true,
           // Answer at-tags must not replace the requester ping-back.
-          ask: async () => '<at id="ou_other"></at> 已准备好本轮结论。' }),
+          ask: async () => '<at id="ou_other"></at> 已准备好本轮结论。',
+          steerActiveTurn: async () => false }),
       },
       state: { sessionFor: () => 'session-existing', hasSeen: (id) => seen.has(id),
         markSeen: async (id) => seen.add(id) },
@@ -293,8 +294,8 @@ for (const type of ['bot', 'user']) {
     assert.deepEqual(checks, [type === 'bot' ? 'bot-check' : 'user-check']);
     const nativeMentions = () => sends.filter((send) => send.msg_type === 'text'
       && JSON.parse(send.content).text.includes(`<at user_id="${requesterId}">`));
-    assert.equal(nativeMentions().length, 1);
-    assert.match(JSON.parse(nativeMentions()[0].content).text, /任务已完成/);
+    assert.equal(nativeMentions().length, type === 'bot' ? 1 : 0);
+    if (type === 'bot') assert.match(JSON.parse(nativeMentions()[0].content).text, /任务已完成/);
     const resultMessageId = `om_sent_${sends.findIndex((send) => send.msg_type === 'interactive') + 1}`;
     const resultCard = JSON.parse(sends.find((send) => send.msg_type === 'interactive').content);
     const title = resultCard.body.elements[0].columns[0].elements[0];
@@ -314,7 +315,7 @@ for (const type of ['bot', 'user']) {
     const action = callback(`result:details:${route.resultId}`, 'detail-after-notice');
     action.context.open_message_id = resultMessageId;
     await bridge.onCardAction(action);
-    assert.equal(nativeMentions().length, 1);
+    assert.equal(nativeMentions().length, type === 'bot' ? 1 : 0);
   });
 }
 
@@ -337,7 +338,8 @@ test('a requester verified in a chat is not re-paged from Feishu on the next tur
   const bridge = new FeishuHarnessBridge({
     client, channel: {}, harness: {
       ensureRunning: async () => true,
-      workspaceSession: () => ({ sessionExists: async () => true, ask: async () => '结论已准备好。' }),
+      workspaceSession: () => ({ sessionExists: async () => true, ask: async () => '结论已准备好。',
+        steerActiveTurn: async () => false }),
     },
     state: { sessionFor: () => 'session-existing', hasSeen: (id) => seen.has(id),
       markSeen: async (id) => seen.add(id) },
@@ -386,7 +388,8 @@ for (const outcome of ['buzzed', 'switched off', 'permission denied']) {
       client, channel: {}, harness: {
         ensureRunning: async () => true,
         workspaceSession: () => ({ sessionExists: async () => true,
-          ask: async () => { now += 4 * 60_000; return '结论已准备好。'; } }),
+          ask: async () => { now += 4 * 60_000; return '结论已准备好。'; },
+          steerActiveTurn: async () => false }),
       },
       state: { sessionFor: () => 'session-existing', hasSeen: (id) => seen.has(id),
         markSeen: async (id) => seen.add(id),

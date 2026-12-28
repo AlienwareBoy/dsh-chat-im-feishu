@@ -8,7 +8,7 @@ import { hasInboundImages } from '../../shared/image-prompt.mjs';
 import { hasInboundFiles } from '../../shared/inbound-file.mjs';
 import { evaluateInboundAccess } from '../../shared/inbound-access.mjs';
 import { isSharedLocalCommand } from '../../shared/command-permission.mjs';
-import { isFeishuLocalCommand, isBareMentionMenuRequest } from './command-format.mjs';
+import { isFeishuLocalCommand, isBareMentionMenuRequest, isFeishuTopicFollowUp } from './command-format.mjs';
 import { NUMBER_REPLY, CARD_COMMAND } from './settings.mjs';
 import { hasReplyReference } from '../../shared/semantic/reply-reference.mjs';
 import { bridgeFinishAccessDecision, bridgeFinishBatchResult, bridgeEnqueueMessage, bridgeHandleMessageFailure } from './message-queue.mjs';
@@ -30,6 +30,7 @@ import { canClaimInteractionReply } from './interaction-state.mjs';
 import { canAutomaticallySteer } from '../../shared/busy-message-dispatcher.mjs';
 import { bridgeNoteUserSupplement } from './step-content.mjs';
 import { t } from '../../shared/i18n.mjs';
+import { rememberBotChat } from '../chat-tabs.mjs';
 
 export function bridgeAccept(bridgeCtx, event) {
   if (!bridgeCtx.groupHistory || event?.message?.chat_type !== 'group') return bridgeAcceptInbound(bridgeCtx, event);
@@ -92,11 +93,6 @@ export function bridgeAcceptInbound(bridgeCtx, event) {
     bridgeCtx.logger.warn?.('[dsh-feishu] ignored a message from a sender outside the legacy allowlist');
     return Promise.resolve();
   }
-  if (event?.message?.chat_type !== 'p2p'
-    && bridgeCtx.groupResponseMode === FEISHU_GROUP_RESPONSE_MODES.MENTION
-    && !addressed) {
-    return Promise.resolve();
-  }
   if (bridgeCtx.state.hasSeen(messageId) || bridgeCtx.acceptedMessageIds.has(messageId)) {
     return Promise.resolve();
   }
@@ -109,7 +105,17 @@ export function bridgeAcceptInbound(bridgeCtx, event) {
     bridgeCtx.status.lastRejectedAt = new Date().toISOString();
     return Promise.resolve();
   }
+  // A topic this bot already answered keeps receiving follow-ups even when the
+  // later message does not repeat the mention. A new group topic still needs @.
+  const continuingTopic = isFeishuTopicFollowUp(event) && Boolean(bridgeCtx.state.sessionFor?.(key));
+  if (event?.message?.chat_type !== 'p2p'
+    && bridgeCtx.groupResponseMode === FEISHU_GROUP_RESPONSE_MODES.MENTION
+    && !addressed
+    && !continuingTopic) {
+    return Promise.resolve();
+  }
   bridgeRememberTopicReply(bridgeCtx, messageId, key);
+  rememberBotChat(bridgeCtx.botId, event.message.chat_id);
   bridgeCtx.owner.rememberConversationRoute(key, {
     chatId: event.message.chat_id,
     replyToMessageId: messageId,
@@ -386,7 +392,8 @@ export function bridgeAcceptInbound(bridgeCtx, event) {
   return bridgeCtx.busyMessages.dispatch({
     key, messageId, text: commandText,
     eligible: () => event.message.message_type === 'text' && !hasImages && !hasFiles
-      && !hasReplyReference(commandMessage) && !isFeishuLocalCommand(commandText)
+      && (!hasReplyReference(commandMessage) || isFeishuTopicFollowUp(event))
+      && !isFeishuLocalCommand(commandText)
       && !(NUMBER_REPLY.test(commandText) && bridgeCtx.menus.has(key))
       && canAutomaticallySteer(bridgeCtx.accessPolicy, conversationType, senderOpenId(event)),
     harness: bridgeCtx.harness, state: bridgeCtx.state, status: bridgeCtx.status,

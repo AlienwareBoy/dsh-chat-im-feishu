@@ -2,6 +2,8 @@ import { getGroupHistoryStore } from '../../group-history-runtime.mjs';
 import { workspaceMemory } from '../../bot-cli/workspace-memory.mjs';
 import { installView } from '../../session-view.mjs';
 import { stableCallback } from '../../view-callback.mjs';
+import { createWorkbenchHost } from '../../workbench-sync.mjs';
+import { bindWorkbenchChatMemory } from '../../../../src/channels/feishu/chat-tabs.mjs';
 import { ensureAppConfig } from '../../../../src/channels/feishu/app-config.mjs';
 import { getImageInputSettingsStore } from '../../../../src/channels/shared/image-input-settings-store.mjs';
 import { t } from '../../../../src/channels/shared/i18n.mjs';
@@ -248,12 +250,25 @@ export async function createProductionController(ctx, config = {}, internals = {
   const modelCatalog = (options) => listModelCatalog(harness, options);
   const resultStores=new Map();
   const storeFor=id=>{if(!resultStores.has(id))resultStores.set(id,new FeishuResultStore(join(paths.bots,id,'alien-buddy-results.json')));return resultStores.get(id);};
+  const relay=stableCallback();
+  bindWorkbenchChatMemory((id) => join(paths.bots, id));
+  const workbench=createWorkbenchHost({
+    listBots:listConfiguredBots,
+    workspaceFor:(id)=>workspaces.workspaceFor(id),
+    storeFor,
+    resolveSecret:async(bot)=>(await ctx.credentials.resolve(bot.secretRef))?.value,
+    originFor:()=>relay.origin||'http://127.0.0.1:38971',
+    lark:Lark,
+    logger,
+  });
+  relay.loadWorkbench=workbench.loadWorkbench;
   const view=installView(ctx,async id=>{
     const bot=listConfiguredBots().find(b=>b.id===id);
     return bot && {store:storeFor(id),state:await stateFor(bot),name:bot.botName||'机器人',domain:bot.domain,
       workspace:workspaces.workspaceFor(id),appId:bot.appId,secret:async()=>(await ctx.credentials.resolve(bot.secretRef))?.value,
       prepareLogin:async()=>scheduleConfig(bot,(await ctx.credentials.resolve(bot.secretRef))?.value)};
-  },fetch,stableCallback());
+  },fetch,relay,workbench.loadWorkbench);
+  workbench.start();
   const coreController = new Controller({
     logger,
     registerApp: (options) => lark.registerApp(options),
@@ -435,6 +450,7 @@ export async function createProductionController(ctx, config = {}, internals = {
         config.registrationManagement.repositoryLookup = null;
       }
       closing=true;
+      workbench.stop();
       view.close();
       await supervisor.close();
       await controller.close();

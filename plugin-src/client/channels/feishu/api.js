@@ -14,7 +14,7 @@ import { normalizeModelCatalog, normalizeModelSelection, SET_MODEL_ENDPOINT } fr
 import { normalizeLastMessageError } from "../../last-message-error.js";
 import { normalizeAccessPolicy } from "../../../../src/channels/shared/access-policy.mjs";
 import { DEFAULT_CONTEXT_ENHANCEMENT_CONFIG } from "../../../../src/channels/shared/context-enhancement.mjs";
-import { normalizeEngineMode } from "../../../../src/channels/feishu/engine-mode.mjs";
+import { normalizeCodexModelOptions, normalizeEngineMode } from "../../../../src/channels/feishu/engine-mode.mjs";
 import { normalizeCursorApiKeyStatus } from "../../../../src/channels/feishu/cursor-api-key-shared.mjs";
 import { normalizeFeishuStepPushMode } from "../../../../src/channels/feishu/step-push-mode.mjs";
 import { normalizeFeishuVoiceConfig } from "../../../../src/channels/feishu/voice-config.mjs";
@@ -270,6 +270,10 @@ export function normalizeBotConnection(value, fallbackBotId) {
     agentPreset: normalizeAgentPresetId(value.agentPreset),
     engineMode: normalizeEngineMode(value.engineMode),
     cursorApiKey: normalizeCursorApiKeyStatus(value.cursorApiKey),
+    codexModels: normalizeCodexModelOptions(value.codexModels),
+    codexCatalogHelp: typeof value.codexCatalogHelp === "string" && value.codexCatalogHelp.trim()
+      ? value.codexCatalogHelp.trim().slice(0, 400)
+      : null,
     busyMessageMode: normalizeBusyMessageMode(value.busyMessageMode),
     contextEnhancement: DEFAULT_CONTEXT_ENHANCEMENT_CONFIG,
     ...(Object.hasOwn(value, "accessPolicy")

@@ -4,6 +4,7 @@ import {
   CURSOR_MODEL_CATALOG,
   FEISHU_ENGINES,
   deepseekModelOptionsFromCatalog,
+  normalizeCodexModelOptions,
   normalizeEngineMode,
 } from '../../../../src/channels/feishu/engine-mode.mjs';
 import {
@@ -50,10 +51,14 @@ function parseDeepseekOptionId(value) {
   return { provider, model };
 }
 
+const CODEX_HELP = 'Codex 使用本机已登录 CLI 与所选模型，只读访问当前 Harness 仓库，独立于 Harness 会话。Desktop 左侧与 DSH 看不到思考/工具过程；飞书仍有轻量过程卡和最终答案。';
+
 export function EngineModeEditor({
   value = null,
   model = null,
   cursorApiKey = null,
+  codexModels = null,
+  codexCatalogHelp = null,
   disabled = false,
   onSave,
   onModelSave,
@@ -74,6 +79,13 @@ export function EngineModeEditor({
   const [draftKey, setDraftKey] = React.useState('');
   const keyBlocked = current.engine === FEISHU_ENGINES.CURSOR
     && (!keyStatus.configured || keyStatus.expired);
+  const codexOptions = React.useMemo(() => {
+    const options = normalizeCodexModelOptions(codexModels);
+    if (current.codexModel && !options.some((entry) => entry.id === current.codexModel)) {
+      return [...options, { id: current.codexModel, name: `${current.codexModel}（当前）` }];
+    }
+    return options;
+  }, [codexModels, current.codexModel]);
 
   React.useEffect(() => {
     if (!keyBlocked) setDraftKey('');
@@ -92,16 +104,25 @@ export function EngineModeEditor({
     }
   };
 
+  const persistMode = async (patch) => {
+    const next = normalizeEngineMode({
+      engine: current.engine,
+      cursorModel: current.cursorModel,
+      codexModel: current.codexModel,
+      ...patch,
+    });
+    if (next.engine !== current.engine
+      || next.cursorModel !== current.cursorModel
+      || next.codexModel !== current.codexModel) {
+      await onSave?.(next);
+    }
+    return next;
+  };
+
   const changeEngine = (event) => {
     const engine = event.target.value;
     void withBusy(async () => {
-      const next = normalizeEngineMode({
-        engine,
-        cursorModel: current.cursorModel,
-      });
-      if (next.engine !== current.engine || next.cursorModel !== current.cursorModel) {
-        await onSave?.(next);
-      }
+      const next = await persistMode({ engine });
       if (next.engine === FEISHU_ENGINES.CURSOR) {
         await onCursorApiKeyRefresh?.();
       }
@@ -110,13 +131,19 @@ export function EngineModeEditor({
 
   const changeCursorModel = (event) => {
     void withBusy(async () => {
-      const next = normalizeEngineMode({
+      await persistMode({
         engine: FEISHU_ENGINES.CURSOR,
         cursorModel: event.target.value,
       });
-      if (next.cursorModel !== current.cursorModel || current.engine !== FEISHU_ENGINES.CURSOR) {
-        await onSave?.(next);
-      }
+    });
+  };
+
+  const changeCodexModel = (event) => {
+    void withBusy(async () => {
+      await persistMode({
+        engine: FEISHU_ENGINES.CODEX,
+        codexModel: event.target.value,
+      });
     });
   };
 
@@ -162,8 +189,30 @@ export function EngineModeEditor({
     onChange: changeEngine,
   },
   h('option', { value: FEISHU_ENGINES.DEEPSEEK }, 'DeepSeek'),
-  h('option', { value: FEISHU_ENGINES.CURSOR }, 'Cursor')),
-  current.engine === FEISHU_ENGINES.CURSOR
+  h('option', { value: FEISHU_ENGINES.CURSOR }, 'Cursor'),
+  h('option', { value: FEISHU_ENGINES.CODEX }, 'Codex')),
+  current.engine === FEISHU_ENGINES.CODEX
+    ? h(React.Fragment, null,
+      h('p', {
+        className: 'dim-feishuGroupHelp',
+        id: `${titleId}-codex-help`,
+      }, CODEX_HELP),
+      h('select', {
+        className: 'dim-feishuGroupSelect',
+        value: current.codexModel,
+        disabled: disabled || saving,
+        'aria-label': 'Codex 模型',
+        'aria-describedby': `${titleId}-codex-help`,
+        onChange: changeCodexModel,
+      },
+      ...codexOptions.map((entry) => h('option', {
+        key: entry.id,
+        value: entry.id,
+      }, entry.name))),
+      codexCatalogHelp
+        ? h('p', { className: 'dim-feishuGroupHelp' }, codexCatalogHelp)
+        : null)
+    : current.engine === FEISHU_ENGINES.CURSOR
     ? h(React.Fragment, null,
       h('p', {
         className: 'dim-feishuGroupHelp',

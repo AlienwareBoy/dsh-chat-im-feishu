@@ -43,6 +43,14 @@ export class FeishuResultStore {
       r.sessionId===current.sessionId && r.messages?.length).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
   }
 
+  async recent(limit = 40) {
+    await this.#load();
+    return [...this.#records.values()].filter((row) => row.messages?.length)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, limit)
+      .map((row) => structuredClone(row));
+  }
+
   async put(record) {
     const run = this.#tail.catch(() => {}).then(async () => {
       await this.#load();

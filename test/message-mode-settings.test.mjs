@@ -34,30 +34,30 @@ async function fixture(t) {
   return { directory, path, store, controller };
 }
 
-test('message mode defaults to queue, persists per bot and is live in existing scopes', async (t) => {
+test('message mode defaults to steer, persists per bot and is live in existing scopes', async (t) => {
   const { path, directory, store } = await fixture(t);
   const state = { sessionFor: () => null };
   const scope = createBotWorkspaceScope({}, { botId: 'bot_one', workspaces: store, state });
-  assert.equal(scope.harness.currentBusyMessageMode(), 'queue');
-  await store.setBusyMessageMode('bot_one', 'steer');
   assert.equal(scope.harness.currentBusyMessageMode(), 'steer');
-  assert.equal(store.busyMessageModeFor('bot_two'), 'queue');
-  const restored = await new BotWorkspaceStore(path, { defaultWorkspace: directory }).load();
-  assert.equal(restored.busyMessageModeFor('bot_one'), 'steer');
-  assert.equal(restored.busyMessageModeFor('bot_two'), 'queue');
   await store.setBusyMessageMode('bot_one', 'queue');
   assert.equal(scope.harness.currentBusyMessageMode(), 'queue');
+  assert.equal(store.busyMessageModeFor('bot_two'), 'steer');
+  const restored = await new BotWorkspaceStore(path, { defaultWorkspace: directory }).load();
+  assert.equal(restored.busyMessageModeFor('bot_one'), 'queue');
+  assert.equal(restored.busyMessageModeFor('bot_two'), 'steer');
+  await store.setBusyMessageMode('bot_one', 'steer');
+  assert.equal(scope.harness.currentBusyMessageMode(), 'steer');
   assert.equal(JSON.parse(await readFile(path, 'utf8')).busyMessageModes, undefined);
 });
 
 test('message mode failed disk writes and status projections leave the committed setting unchanged', async (t) => {
   const { path, store, controller } = await fixture(t);
-  await store.setBusyMessageMode('bot_one', 'steer');
+  await store.setBusyMessageMode('bot_one', 'queue');
   const before = await readFile(path, 'utf8');
-  await assert.rejects(controller.updateBusyMessageMode('bot_one', 'queue', () => { throw new Error('projection'); }), /projection/);
+  await assert.rejects(controller.updateBusyMessageMode('bot_one', 'steer', () => { throw new Error('projection'); }), /projection/);
   await mkdir(`${path}.tmp`);
-  await assert.rejects(controller.updateBusyMessageMode('bot_one', 'queue'));
-  assert.equal(store.busyMessageModeFor('bot_one'), 'steer');
+  await assert.rejects(controller.updateBusyMessageMode('bot_one', 'steer'));
+  assert.equal(store.busyMessageModeFor('bot_one'), 'queue');
   assert.equal(await readFile(path, 'utf8'), before);
 });
 
@@ -67,20 +67,28 @@ test('message mode removal clears settings and stale saves cannot affect a repla
   const incarnation = store.incarnationFor('bot_one');
   await store.remove('bot_one');
   await store.ensure('bot_one');
-  assert.equal(store.busyMessageModeFor('bot_one'), 'queue');
-  await assert.rejects(store.setBusyMessageMode('bot_one', 'steer', { incarnation }), { code: 'workspace-bot-not-found' });
+  assert.equal(store.busyMessageModeFor('bot_one'), 'steer');
+  await assert.rejects(store.setBusyMessageMode('bot_one', 'queue', { incarnation }), { code: 'workspace-bot-not-found' });
   assert.equal(JSON.parse(await readFile(path, 'utf8')).busyMessageModes, undefined);
 });
 
-test('old and damaged optional message mode settings safely use queue without rewriting on read', async (t) => {
+test('old and damaged optional message mode settings safely use steer without rewriting on read', async (t) => {
   const { path, directory } = await fixture(t);
-  for (const fields of [{}, { busyMessageModes: { bot_one: 'invalid', orphan: 'steer' } }]) {
+  for (const fields of [{}, { busyMessageModes: { bot_one: 'invalid', orphan: 'queue' } }]) {
     const original = JSON.stringify({ version: 1, workspaces: { bot_one: directory }, ...fields });
     await writeFile(path, original);
     const restored = await new BotWorkspaceStore(path, { defaultWorkspace: directory }).load();
-    assert.equal(restored.busyMessageModeFor('bot_one'), 'queue');
+    assert.equal(restored.busyMessageModeFor('bot_one'), 'steer');
     assert.equal(await readFile(path, 'utf8'), original);
   }
+});
+test('an explicit queue choice survives reload', async (t) => {
+  const { path, directory } = await fixture(t);
+  await writeFile(path, JSON.stringify({
+    version: 1, workspaces: { bot_one: directory }, busyMessageModes: { bot_one: 'queue' },
+  }));
+  const restored = await new BotWorkspaceStore(path, { defaultWorkspace: directory }).load();
+  assert.equal(restored.busyMessageModeFor('bot_one'), 'queue');
 });
 
 for (const [channel, name] of CHANNELS) {
@@ -91,7 +99,7 @@ for (const [channel, name] of CHANNELS) {
     const saved = await handler(SET_MESSAGE_MODE_ENDPOINT, { botId: 'bot_one', busyMessageMode: 'steer' });
     assert.equal(saved.ok, true, JSON.stringify(saved));
     assert.equal(saved.value.bots.find((bot) => bot.botId === 'bot_one').busyMessageMode, 'steer');
-    assert.equal(saved.value.bots.find((bot) => bot.botId === 'bot_two').busyMessageMode, 'queue');
+    assert.equal(saved.value.bots.find((bot) => bot.botId === 'bot_two').busyMessageMode, 'steer');
     const status = await handler('connection.status', {});
     assert.equal(status.value.bots.find((bot) => bot.botId === 'bot_one').busyMessageMode, 'steer');
     const before = await readFile(path, 'utf8');

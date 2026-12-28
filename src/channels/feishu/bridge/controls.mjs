@@ -16,6 +16,7 @@ import { runPresetCommand } from '../../shared/preset-command.mjs';
 import { bridgeSendMenuCard } from './menu.mjs';
 import { runModelCommand } from '../../shared/model-command.mjs';
 import { bridgeShowModelCard } from './model-settings.mjs';
+import { abortCodexRun, isCodexEngine } from '../codex-engine-runtime.mjs';
 
 /**
  * Gather system status and show the status card.
@@ -146,6 +147,23 @@ export async function bridgeHandleClear(bridgeCtx, key, chatId, replyTo = null) 
  */
 export async function bridgeHandleStop(bridgeCtx, key, chatId, replyTo = null) {
   try {
+    if (isCodexEngine(bridgeCtx.engineMode)) {
+      const stopped = abortCodexRun(bridgeCtx, key);
+      if (stopped) {
+        bridgeMarkStepStopRequested(bridgeCtx, key);
+        await Promise.allSettled([
+          bridgeCancelPendingInteraction(bridgeCtx, key),
+          bridgeCtx.approvals.closeRoute(key),
+        ]);
+      }
+      await bridgeSend(
+        bridgeCtx,
+        chatId,
+        stopped ? t('已请求停止当前任务。') : t('当前聊天没有正在运行的任务。'),
+        { replyTo },
+      );
+      return;
+    }
     let result = await runControlCommand(
       '/stop', bridgeCtx.harness, bridgeCtx.state, key, {
         signal: bridgeCtx.signal,

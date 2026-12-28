@@ -3,6 +3,7 @@ import { bridgeSendCard } from './card-transport.mjs';
 import { presetCard, modelCard, modeCard, REASONING_DEFAULT_SENTINEL, modeResultCard } from '../feishu-cards.mjs';
 import { bridgeSendFailure } from './message-queue.mjs';
 import { normalizeEngineMode, FEISHU_ENGINES, engineModeSummary } from '../engine-mode.mjs';
+import { loadCodexModelCatalog } from '../codex-engine-runtime.mjs';
 import { runModelCommand } from '../../shared/model-command.mjs';
 import { bridgeSend } from './outbound.mjs';
 
@@ -55,6 +56,8 @@ export function bridgeSeedModeDraft(bridgeCtx, catalog) {
     ...saved,
     deepseekModelId: currentId,
     reasoningEffort: catalog?.current?.reasoningEffort ?? null,
+    codexCatalog: catalog?.codexCatalog ?? null,
+    codexCatalogHelp: catalog?.codexCatalogHelp ?? null,
   };
 }
 
@@ -63,8 +66,22 @@ export async function bridgeShowModeCard(bridgeCtx, key, chatId, {
 } = {}) {
   try {
     const catalog = await bridgeLoadModelCatalog(bridgeCtx, key);
-    const modeDraft = draft ?? bridgeSeedModeDraft(bridgeCtx, catalog);
-    await bridgeSendCard(bridgeCtx, chatId, modeCard({ draft: modeDraft, catalog }), {
+    const codexCatalog = await loadCodexModelCatalog().catch(() => ({
+      models: null,
+      help: '未能读取本机 Codex 模型目录。当前只能跟随 CLI 默认模型。',
+    }));
+    const modeCatalog = {
+      ...catalog,
+      codexCatalog: codexCatalog.models,
+      codexCatalogHelp: codexCatalog.help,
+    };
+    const modeDraft = draft ?? bridgeSeedModeDraft(bridgeCtx, modeCatalog);
+    await bridgeSendCard(bridgeCtx, chatId, modeCard({
+      draft: modeDraft,
+      catalog: modeCatalog,
+      codexCatalog: modeDraft.codexCatalog ?? modeCatalog.codexCatalog,
+      codexCatalogHelp: modeDraft.codexCatalogHelp ?? modeCatalog.codexCatalogHelp,
+    }), {
       key,
       updateMessageId,
       replyTo,
@@ -85,14 +102,21 @@ export async function bridgeHandleModeDraft(bridgeCtx, key, chatId, messageId, r
   if (typeof patch.engine === 'string' && patch.engine) {
     next.engine = patch.engine === FEISHU_ENGINES.CURSOR
       ? FEISHU_ENGINES.CURSOR
-      : FEISHU_ENGINES.DEEPSEEK;
+      : (patch.engine === FEISHU_ENGINES.CODEX
+        ? FEISHU_ENGINES.CODEX
+        : FEISHU_ENGINES.DEEPSEEK);
     if (next.engine === FEISHU_ENGINES.CURSOR && !next.cursorModel) {
       next.cursorModel = 'auto';
+    }
+    if (next.engine === FEISHU_ENGINES.CODEX && !next.codexModel) {
+      next.codexModel = 'auto';
     }
   }
   if (typeof patch.modelId === 'string' && patch.modelId) {
     if (next.engine === FEISHU_ENGINES.CURSOR) {
       next.cursorModel = patch.modelId;
+    } else if (next.engine === FEISHU_ENGINES.CODEX) {
+      next.codexModel = patch.modelId;
     } else {
       next.deepseekModelId = patch.modelId;
       next.reasoningEffort = null;
@@ -112,7 +136,9 @@ export async function bridgeConfirmModeCard(bridgeCtx, key, chatId, messageId, r
   const draft = route?.modeDraft ?? bridgeSeedModeDraft(bridgeCtx, catalog);
   const engine = draft.engine === FEISHU_ENGINES.CURSOR
     ? FEISHU_ENGINES.CURSOR
-    : FEISHU_ENGINES.DEEPSEEK;
+    : (draft.engine === FEISHU_ENGINES.CODEX
+      ? FEISHU_ENGINES.CODEX
+      : FEISHU_ENGINES.DEEPSEEK);
   try {
     if (engine === FEISHU_ENGINES.DEEPSEEK && draft.deepseekModelId) {
       const result = await runModelCommand(
@@ -166,14 +192,16 @@ export async function bridgeConfirmModeCard(bridgeCtx, key, chatId, messageId, r
     const saved = normalizeEngineMode({
       engine,
       cursorModel: draft.cursorModel,
+      codexModel: draft.codexModel,
     });
     if (bridgeCtx.onEngineModeSave) {
       bridgeCtx.engineMode = normalizeEngineMode(await bridgeCtx.onEngineModeSave(saved));
     } else {
       bridgeCtx.engineMode = saved;
     }
-    // Drop prior Cursor agent bindings so the next message creates a fresh session.
+    // Drop prior Cursor/Codex bindings so the next message creates a fresh session.
     await bridgeCtx.cursorAgents.clearBot(bridgeCtx.botId).catch(() => undefined);
+    await bridgeCtx.codexThreads?.clearBot?.(bridgeCtx.botId).catch(() => undefined);
 
     const summary = engineModeSummary(bridgeCtx.engineMode, {
       deepseekModelId: engine === FEISHU_ENGINES.DEEPSEEK
@@ -184,10 +212,13 @@ export async function bridgeConfirmModeCard(bridgeCtx, key, chatId, messageId, r
         && draft.reasoningEffort !== REASONING_DEFAULT_SENTINEL
         ? draft.reasoningEffort
         : null,
+      codexCatalog: draft.codexCatalog,
     });
     const note = engine === FEISHU_ENGINES.CURSOR
       ? `✅ 已切换到 ${summary}\n下一条消息会在当前 Harness 仓库目录新建 Cursor 会话（需 CURSOR_API_KEY）。也可先发 /new。`
-      : `✅ 已切换到 ${summary}`;
+      : engine === FEISHU_ENGINES.CODEX
+        ? `✅ 已切换到 ${summary}\n下一条消息会在当前 Harness 仓库目录新建只读 Codex 会话（本机已登录 CLI）。也可先发 /new。`
+        : `✅ 已切换到 ${summary}`;
     await bridgeSendCard(bridgeCtx, chatId, modeResultCard(note), {
       key,
       updateMessageId: messageId,

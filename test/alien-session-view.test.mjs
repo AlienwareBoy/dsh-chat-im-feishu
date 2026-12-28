@@ -78,6 +78,9 @@ test('stable loopback redirect is one-time and only returns to the originating h
   const relay=stableCallback({port:0});t.after(()=>relay.close());
   const callback=await relay.reserve('test-state','http://127.0.0.1:39876');
   await relay.bindView(()=>'http://127.0.0.1:39876');
+  const home=await fetch(relay.origin+'/alien-buddy',{redirect:'manual'});
+  assert.equal(home.status,200);
+  assert.match(await home.text(),/Alien Buddy/);
   const redirected=await fetch(relay.origin+'/alien-buddy/conversation?doc=2',{redirect:'manual'});
   assert.equal(redirected.headers.get('Location'),'http://127.0.0.1:39876/alien-buddy/conversation?doc=2#current');
   const url=new URL(callback);url.search=new URLSearchParams({state:'test-state',code:'sample',next:'https://example.com'}).toString();
